@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Clippy</title>
+  </head>
+  <body>
+    <div class="app">
+      <main class="editor-pane">
+        <header class="toolbar">
+          <h1 id="current-date"></h1>
+          <div class="actions">
+            <span id="save-status" class="status"></span>
+            <button id="toggle-preview" type="button">Preview</button>
+            <button id="copy-all" type="button">Copy</button>
+          </div>
+        </header>
+        <textarea
+          id="editor"
+          spellcheck="false"
+          placeholder="Paste links, jot notes… (markdown supported)"
+        ></textarea>
+        <article id="preview" class="preview" hidden></article>
+      </main>
+
+      <aside class="calendar-pane">
+        <div class="cal-header">
+          <button id="prev-month" type="button" aria-label="Previous month">‹</button>
+          <span id="month-label"></span>
+          <button id="next-month" type="button" aria-label="Next month">›</button>
+        </div>
+        <div class="cal-weekdays">
+          <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+        </div>
+        <div id="cal-grid" class="cal-grid"></div>
+        <button id="go-today" type="button" class="today-btn">Today</button>
+      </aside>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,151 @@
+import { marked } from "marked";
+import DOMPurify from "dompurify";
+import { dateKey, hasNote, loadNote, saveNote } from "./storage";
+import "./style.css";
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+const editor = $<HTMLTextAreaElement>("editor");
+const preview = $<HTMLElement>("preview");
+const currentDateEl = $<HTMLElement>("current-date");
+const saveStatus = $<HTMLElement>("save-status");
+const togglePreviewBtn = $<HTMLButtonElement>("toggle-preview");
+const copyBtn = $<HTMLButtonElement>("copy-all");
+const monthLabel = $<HTMLElement>("month-label");
+const grid = $<HTMLElement>("cal-grid");
+
+const today = new Date();
+let selected = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+let viewYear = selected.getFullYear();
+let viewMonth = selected.getMonth();
+let previewMode = false;
+let saveTimer: number | undefined;
+let dirty = false;
+
+// ---------- editor ----------
+
+function loadSelected() {
+  editor.value = loadNote(dateKey(selected));
+  currentDateEl.textContent = selected.toLocaleDateString(undefined, {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+  saveStatus.textContent = "";
+  if (previewMode) renderPreview();
+  else editor.focus();
+}
+
+function flushSave() {
+  if (!dirty) return;
+  clearTimeout(saveTimer);
+  dirty = false;
+  saveNote(dateKey(selected), editor.value);
+  saveStatus.textContent = "Saved";
+  renderCalendar();
+}
+
+editor.addEventListener("input", () => {
+  dirty = true;
+  saveStatus.textContent = "Editing…";
+  clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(flushSave, 400);
+});
+window.addEventListener("beforeunload", flushSave);
+
+function renderPreview() {
+  const html = marked.parse(editor.value || "*Nothing here yet.*", { async: false });
+  preview.innerHTML = DOMPurify.sanitize(html);
+  // open links in a new tab
+  preview.querySelectorAll("a").forEach((a) => {
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+  });
+}
+
+function setPreview(on: boolean) {
+  previewMode = on;
+  editor.hidden = on;
+  preview.hidden = !on;
+  togglePreviewBtn.textContent = on ? "Edit" : "Preview";
+  if (on) renderPreview();
+  else editor.focus();
+}
+
+togglePreviewBtn.addEventListener("click", () => setPreview(!previewMode));
+
+copyBtn.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(editor.value);
+    copyBtn.textContent = "Copied!";
+  } catch {
+    copyBtn.textContent = "Failed";
+  }
+  setTimeout(() => (copyBtn.textContent = "Copy"), 1200);
+});
+
+// Ctrl/Cmd+E toggles preview
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "e") {
+    e.preventDefault();
+    setPreview(!previewMode);
+  }
+});
+
+// ---------- calendar ----------
+
+function selectDate(d: Date) {
+  flushSave();
+  selected = d;
+  viewYear = d.getFullYear();
+  viewMonth = d.getMonth();
+  renderCalendar();
+  loadSelected();
+}
+
+function renderCalendar() {
+  monthLabel.textContent = new Date(viewYear, viewMonth, 1).toLocaleDateString(undefined, {
+    month: "long",
+    year: "numeric",
+  });
+
+  const firstWeekday = new Date(viewYear, viewMonth, 1).getDay();
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+  const todayKey = dateKey(today);
+  const selectedKey = dateKey(selected);
+
+  grid.replaceChildren();
+  for (let i = 0; i < firstWeekday; i++) grid.append(document.createElement("span"));
+
+  for (let day = 1; day <= daysInMonth; day++) {
+    const d = new Date(viewYear, viewMonth, day);
+    const key = dateKey(d);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "cal-day";
+    btn.textContent = String(day);
+    if (key === todayKey) btn.classList.add("today");
+    if (key === selectedKey) btn.classList.add("selected");
+    if (hasNote(key)) btn.classList.add("has-note");
+    btn.addEventListener("click", () => selectDate(d));
+    grid.append(btn);
+  }
+}
+
+$("prev-month").addEventListener("click", () => {
+  viewMonth--;
+  if (viewMonth < 0) { viewMonth = 11; viewYear--; }
+  renderCalendar();
+});
+$("next-month").addEventListener("click", () => {
+  viewMonth++;
+  if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+  renderCalendar();
+});
+$("go-today").addEventListener("click", () =>
+  selectDate(new Date(today.getFullYear(), today.getMonth(), today.getDate())),
+);
+
+renderCalendar();
+loadSelected();
