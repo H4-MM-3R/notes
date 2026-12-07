@@ -11,8 +11,7 @@ npm install
 npm run dev
 ```
 
-## Deploy
+## Deploy (Vercel)
 
-`npm run build` outputs a static site to `dist/` — host it anywhere.
-Pushing to `main` deploys to GitHub Pages via `.github/workflows/deploy.yml`
-(enable it once under Settings → Pages → Source: GitHub Actions).
+Import the repo in Vercel — it auto-detects Vite (build `npm run build`, output `dist`).
+Then add `clippy.hemram.dev` under Project → Settings → Domains and create the DNS record Vercel shows.
