@@ -1,5 +1,5 @@
-// Notes are stored per day in localStorage under "clippy:YYYY-MM-DD".
-const PREFIX = "clippy:";
+// Notes are stored per day in localStorage under "notes:YYYY-MM-DD".
+const PREFIX = "notes:";
 
 export function dateKey(d: Date): string {
   const y = d.getFullYear();
