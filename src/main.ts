@@ -1,6 +1,7 @@
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 import { dateKey, hasNote, loadNote, saveNote } from "./storage";
+import { getToken, setToken, sync, type SyncState } from "./sync";
 import "./style.css";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -10,6 +11,7 @@ const preview = $<HTMLElement>("preview");
 const currentDateEl = $<HTMLElement>("current-date");
 const saveStatus = $<HTMLElement>("save-status");
 const togglePreviewBtn = $<HTMLButtonElement>("toggle-preview");
+const syncBtn = $<HTMLButtonElement>("sync-btn");
 const copyBtn = $<HTMLButtonElement>("copy-all");
 const monthLabel = $<HTMLElement>("month-label");
 const grid = $<HTMLElement>("cal-grid");
@@ -44,6 +46,7 @@ function flushSave() {
   saveNote(dateKey(selected), editor.value);
   saveStatus.textContent = "Saved";
   renderCalendar();
+  void runSync();
 }
 
 editor.addEventListener("input", () => {
@@ -92,6 +95,56 @@ document.addEventListener("keydown", (e) => {
     setPreview(!previewMode);
   }
 });
+
+// ---------- sync ----------
+
+const SYNC_LABEL: Record<SyncState | "syncing", string> = {
+  syncing: "Syncing…",
+  synced: "Synced ✓",
+  offline: "Offline",
+  locked: "Unlock sync",
+};
+
+let syncing = false;
+let syncAgain = false;
+
+async function runSync() {
+  if (syncing) { syncAgain = true; return; }
+  syncing = true;
+  syncBtn.textContent = SYNC_LABEL.syncing;
+  const { state, changed } = await sync();
+  syncing = false;
+  syncBtn.textContent = SYNC_LABEL[state];
+  if (changed.length) {
+    // Refresh the open note only if the user has no unsaved typing.
+    if (changed.includes(dateKey(selected)) && !dirty) {
+      const fresh = loadNote(dateKey(selected));
+      if (fresh !== editor.value) {
+        editor.value = fresh;
+        if (previewMode) renderPreview();
+      }
+    }
+    renderCalendar();
+  }
+  if (syncAgain) { syncAgain = false; void runSync(); }
+}
+
+syncBtn.addEventListener("click", () => {
+  if (!getToken() || syncBtn.textContent === SYNC_LABEL.locked) {
+    const token = window.prompt("Sync token (the NOTES_TOKEN you set in Vercel):");
+    if (!token) return;
+    setToken(token.trim());
+  }
+  void runSync();
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") void runSync();
+});
+window.addEventListener("focus", () => void runSync());
+setInterval(() => {
+  if (document.visibilityState === "visible") void runSync();
+}, 30_000);
 
 // ---------- calendar ----------
 
@@ -149,3 +202,5 @@ $("go-today").addEventListener("click", () =>
 
 renderCalendar();
 loadSelected();
+syncBtn.textContent = getToken() ? SYNC_LABEL.syncing : SYNC_LABEL.locked;
+void runSync();
