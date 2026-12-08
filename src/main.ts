@@ -1,6 +1,6 @@
 import { marked } from "marked";
 import DOMPurify from "dompurify";
-import { dateKey, hasNote, loadNote, saveNote } from "./storage";
+import { allEntries, dateKey, hasNote, loadNote, saveNote } from "./storage";
 import { getToken, setToken, sync, type SyncState } from "./sync";
 import "./style.css";
 
@@ -13,6 +13,7 @@ const saveStatus = $<HTMLElement>("save-status");
 const togglePreviewBtn = $<HTMLButtonElement>("toggle-preview");
 const syncBtn = $<HTMLButtonElement>("sync-btn");
 const copyBtn = $<HTMLButtonElement>("copy-all");
+const copyAgentBtn = $<HTMLButtonElement>("copy-agent");
 const monthLabel = $<HTMLElement>("month-label");
 const grid = $<HTMLElement>("cal-grid");
 
@@ -86,6 +87,34 @@ copyBtn.addEventListener("click", async () => {
     copyBtn.textContent = "Failed";
   }
   setTimeout(() => (copyBtn.textContent = "Copy"), 1200);
+});
+
+// Copy the last AGENT_DAYS days of notes as one compact block to paste into Claude.
+const AGENT_DAYS = 30;
+
+function agentContext(): { text: string; days: number } {
+  const cutoff = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (AGENT_DAYS - 1));
+  const since = dateKey(cutoff);
+  const rows = Object.entries(allEntries())
+    .filter(([date, e]) => date >= since && e.text.trim())
+    .sort((a, b) => (a[0] < b[0] ? 1 : -1)); // newest first
+  const body = rows.map(([date, e]) => `## ${date}\n${e.text.trim()}`).join("\n\n");
+  const header =
+    `My daily scratch notes (mostly links and keywords I saved to check or remember), ` +
+    `newest first, last ${AGENT_DAYS} days:\n\n`;
+  return { text: header + (body || "(no notes in this period)"), days: rows.length };
+}
+
+copyAgentBtn.addEventListener("click", async () => {
+  flushSave(); // include edits still in the debounce window
+  const { text, days } = agentContext();
+  try {
+    await navigator.clipboard.writeText(text);
+    copyAgentBtn.textContent = `Copied ${days}d`;
+  } catch {
+    copyAgentBtn.textContent = "Failed";
+  }
+  setTimeout(() => (copyAgentBtn.textContent = "Copy to agent"), 1500);
 });
 
 // Ctrl/Cmd+E toggles preview
