@@ -1,16 +1,15 @@
-import { marked } from "marked";
-import DOMPurify from "dompurify";
+import { Editor } from "@tiptap/core";
+import StarterKit from "@tiptap/starter-kit";
+import { Markdown } from "@tiptap/markdown";
+import Placeholder from "@tiptap/extension-placeholder";
 import { allEntries, dateKey, hasNote, loadNote, saveNote } from "./storage";
 import { getToken, setToken, sync, type SyncState } from "./sync";
 import "./style.css";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-const editor = $<HTMLTextAreaElement>("editor");
-const preview = $<HTMLElement>("preview");
 const currentDateEl = $<HTMLElement>("current-date");
 const saveStatus = $<HTMLElement>("save-status");
-const togglePreviewBtn = $<HTMLButtonElement>("toggle-preview");
 const syncBtn = $<HTMLButtonElement>("sync-btn");
 const copyBtn = $<HTMLButtonElement>("copy-all");
 const copyAgentBtn = $<HTMLButtonElement>("copy-agent");
@@ -21,14 +20,35 @@ const today = new Date();
 let selected = new Date(today.getFullYear(), today.getMonth(), today.getDate());
 let viewYear = selected.getFullYear();
 let viewMonth = selected.getMonth();
-let previewMode = false;
 let saveTimer: number | undefined;
 let dirty = false;
 
 // ---------- editor ----------
 
+// Notes are stored as markdown but edited as rendered rich text (no preview toggle).
+const editor = new Editor({
+  element: $("editor"),
+  extensions: [
+    StarterKit.configure({
+      link: { openOnClick: true, autolink: true, linkOnPaste: true },
+    }),
+    Markdown,
+    Placeholder.configure({ placeholder: "Paste links, jot notes…" }),
+  ],
+  onUpdate: () => {
+    dirty = true;
+    saveStatus.textContent = "Editing…";
+    clearTimeout(saveTimer);
+    saveTimer = window.setTimeout(flushSave, 400);
+  },
+});
+
+const getText = () => editor.getMarkdown();
+const setText = (md: string) =>
+  editor.commands.setContent(md, { contentType: "markdown", emitUpdate: false });
+
 function loadSelected() {
-  editor.value = loadNote(dateKey(selected));
+  setText(loadNote(dateKey(selected)));
   currentDateEl.textContent = selected.toLocaleDateString(undefined, {
     weekday: "long",
     year: "numeric",
@@ -36,52 +56,24 @@ function loadSelected() {
     day: "numeric",
   });
   saveStatus.textContent = "";
-  if (previewMode) renderPreview();
-  else editor.focus();
+  editor.commands.focus("end");
 }
 
 function flushSave() {
   if (!dirty) return;
   clearTimeout(saveTimer);
   dirty = false;
-  saveNote(dateKey(selected), editor.value);
+  saveNote(dateKey(selected), getText());
   saveStatus.textContent = "Saved";
   renderCalendar();
   void runSync();
 }
 
-editor.addEventListener("input", () => {
-  dirty = true;
-  saveStatus.textContent = "Editing…";
-  clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(flushSave, 400);
-});
 window.addEventListener("beforeunload", flushSave);
-
-function renderPreview() {
-  const html = marked.parse(editor.value || "*Nothing here yet.*", { async: false });
-  preview.innerHTML = DOMPurify.sanitize(html);
-  // open links in a new tab
-  preview.querySelectorAll("a").forEach((a) => {
-    a.target = "_blank";
-    a.rel = "noopener noreferrer";
-  });
-}
-
-function setPreview(on: boolean) {
-  previewMode = on;
-  editor.hidden = on;
-  preview.hidden = !on;
-  togglePreviewBtn.textContent = on ? "Edit" : "Preview";
-  if (on) renderPreview();
-  else editor.focus();
-}
-
-togglePreviewBtn.addEventListener("click", () => setPreview(!previewMode));
 
 copyBtn.addEventListener("click", async () => {
   try {
-    await navigator.clipboard.writeText(editor.value);
+    await navigator.clipboard.writeText(getText());
     copyBtn.textContent = "Copied!";
   } catch {
     copyBtn.textContent = "Failed";
@@ -117,14 +109,6 @@ copyAgentBtn.addEventListener("click", async () => {
   setTimeout(() => (copyAgentBtn.textContent = "Copy to agent"), 1500);
 });
 
-// Ctrl/Cmd+E toggles preview
-document.addEventListener("keydown", (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "e") {
-    e.preventDefault();
-    setPreview(!previewMode);
-  }
-});
-
 // ---------- sync ----------
 
 const SYNC_LABEL: Record<SyncState | "syncing", string> = {
@@ -148,10 +132,7 @@ async function runSync() {
     // Refresh the open note only if the user has no unsaved typing.
     if (changed.includes(dateKey(selected)) && !dirty) {
       const fresh = loadNote(dateKey(selected));
-      if (fresh !== editor.value) {
-        editor.value = fresh;
-        if (previewMode) renderPreview();
-      }
+      if (fresh !== getText()) setText(fresh);
     }
     renderCalendar();
   }

@@ -9,8 +9,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "dompurify": "^3.5.1",
-    "marked": "^18.4.0"
+    "@tiptap/core": "^3.35.2",
+    "@tiptap/extension-placeholder": "^3.35.2",
+    "@tiptap/markdown": "^3.35.2",
+    "@tiptap/pm": "^3.35.2",
+    "@tiptap/starter-kit": "^3.35.2"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

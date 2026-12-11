@@ -13,17 +13,11 @@
           <div class="actions">
             <span id="save-status" class="status"></span>
             <button id="sync-btn" type="button" title="Sync across devices">Sync</button>
-            <button id="toggle-preview" type="button">Preview</button>
             <button id="copy-all" type="button">Copy</button>
             <button id="copy-agent" type="button" title="Copy the last 30 days of notes to paste into Claude">Copy to agent</button>
           </div>
         </header>
-        <textarea
-          id="editor"
-          spellcheck="false"
-          placeholder="Paste links, jot notes… (markdown supported)"
-        ></textarea>
-        <article id="preview" class="preview" hidden></article>
+        <div id="editor" class="preview"></div>
       </main>
 
       <aside class="calendar-pane">

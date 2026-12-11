@@ -73,25 +73,23 @@ button {
 }
 button:hover { border-color: var(--accent); }
 
-#editor, .preview {
+#editor {
   flex: 1;
   margin-top: 12px;
   overflow: auto;
-}
-
-#editor {
-  width: 100%;
-  resize: none;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--text);
-  font-family: var(--mono);
-  font-size: 0.95rem;
-  line-height: 1.6;
+  cursor: text;
 }
 
 .preview { line-height: 1.6; }
+.preview .tiptap { outline: none; min-height: 100%; }
+.preview .tiptap > :first-child { margin-top: 0; }
+.preview .tiptap p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--muted);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
 .preview a { color: var(--accent); word-break: break-all; }
 .preview code { font-family: var(--mono); background: var(--border); padding: 1px 4px; border-radius: 4px; }
 .preview pre { background: var(--panel); border: 1px solid var(--border); padding: 12px; border-radius: 6px; overflow: auto; }
