@@ -135,6 +135,13 @@ describe("sync", () => {
     expect(getEntry(D)!.text).toBe("from B");
     expect(getConflicts().map((c) => c.text)).toEqual(["from A"]);
   });
+  it("notices different edits that got the same version number", async () => {
+    setEntry(D, { text: "mine", updatedAt: 9 });
+    server.set(D, { text: "theirs", updatedAt: 9 });
+    await sync();
+    expect([getEntry(D), server.get(D)]).toEqual([{ text: "mine", updatedAt: 10 }, { text: "mine", updatedAt: 10 }]);
+    expect(getConflicts().map((c) => c.text)).toEqual(["theirs"]);
+  });
   it("keeps an edit that loses to a deletion", async () => {
     const { a, b } = await diverge("important", "");
     use(b);

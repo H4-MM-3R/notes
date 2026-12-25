@@ -48,6 +48,8 @@ export interface ParsedNote {
   owner: Map<object, number>;
   /** Token holding inline content -> its block and where its text starts in block.text. */
   leaves: Map<object, { block: number; start: number }>;
+  /** The section still open at the end: text added there would get its tags. */
+  endSection: number | null;
 }
 
 // A private instance: @tiptap/markdown registers its own tokenizers on the global one.
@@ -146,6 +148,7 @@ export function parseNote(markdown: string, date = ""): ParsedNote {
     tagRanges: [],
     owner: new Map(),
     leaves: new Map(),
+    endSection: null,
   };
 
   // marked dedents nested content, so its raw text can't give character offsets, but it keeps
@@ -226,16 +229,18 @@ export function parseNote(markdown: string, date = ""): ParsedNote {
 
   /**
    * `section` is the block whose tags apply here. A paragraph of only hashtags starts a new
-   * section among its siblings, a heading ends it.
+   * section among its siblings, a heading or a rule ends it.
    */
-  function walk(tokens: Token[], parent: number | null, line: number, section: number | null) {
+  function walk(tokens: Token[], parent: number | null, line: number, section: number | null): number | null {
     for (const t of tokens) {
       const lineCount = newlines(t.raw.replace(/\n+$/, "")) + 1;
       const add = (type: NoteBlock["type"], leaves: Parameters<typeof addBlock>[6]) =>
         addBlock(t, type, parent, line, lineCount, section, leaves);
       switch (t.type) {
-        case "space":
         case "hr":
+          section = null;
+          break;
+        case "space":
         case "checkbox":
           break;
         case "paragraph":
@@ -273,9 +278,10 @@ export function parseNote(markdown: string, date = ""): ParsedNote {
       }
       line += newlines(t.raw);
     }
+    return section;
   }
 
-  walk(parsed.tokens, null, 0, null);
+  parsed.endSection = walk(parsed.tokens, null, 0, null);
   return parsed;
 }
 

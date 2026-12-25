@@ -1,0 +1,64 @@
+.scratchpad {
+  position: fixed;
+  z-index: 3;
+  top: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  width: clamp(320px, var(--pad-width, 440px), min(800px, 80vw));
+  height: 100dvh;
+  background: var(--bg);
+  border-left: 1px solid var(--border);
+}
+.scratchpad.expanded { width: min(1000px, 100vw); }
+.scratchpad > header, .scratchpad > footer { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 12px 0 20px; }
+.scratchpad > header { height: var(--toolbar); border-bottom: 1px solid var(--border); }
+.scratchpad > footer { min-height: 48px; padding-left: 12px; padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--border); }
+.scratchpad h2 { margin: 0; font-size: 0.95rem; font-weight: 600; }
+.scratchpad > header .status { padding-right: 6px; }
+.scratchpad > footer > button, .scratchpad .icon { height: 32px; padding: 0 8px; border-color: transparent; background: none; font-size: 13px; color: var(--muted); }
+.scratchpad .icon { min-width: 32px; font-size: 16px; line-height: 1; }
+.scratchpad > footer > button:hover:not(:disabled), .scratchpad .icon:hover { border-color: transparent; color: var(--text); }
+.scratchpad > footer > .pad-move { color: var(--text); }
+
+.pad-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 20px 24px; cursor: text; }
+.scratchpad.expanded .pad-scroll { padding-inline: max(20px, calc((100% - 720px) / 2)); }
+.pad-body { min-height: 24px; }
+/* Drawn while the move controls have the focus, so it stays clear what will be moved. */
+.pad-body .kept-selection { background: var(--accent-soft); }
+
+.pad-grip { position: absolute; z-index: 1; top: 0; bottom: 0; left: -4px; width: 8px; cursor: col-resize; touch-action: none; }
+.pad-grip:hover, .pad-grip:focus-visible { background: linear-gradient(to right, transparent 3px, var(--accent) 3px, var(--accent) 5px, transparent 5px); outline: none; }
+
+.pad-message { flex: none; display: flex; align-items: center; gap: 6px; padding: 4px 8px 4px 20px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); }
+.pad-message .link { flex: none; font-size: 13px; }
+
+.scratchpad .pad-popover {
+  inset: auto;
+  top: auto;
+  right: 12px;
+  bottom: calc(54px + env(safe-area-inset-bottom));
+  margin: 0;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.move { width: min(320px, calc(100vw - 24px)); padding: 14px; }
+.move h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.move .scope { margin: 2px 0 12px; font-size: 13px; color: var(--muted); }
+.move label { display: block; margin-bottom: 10px; font-size: 12px; color: var(--muted); }
+.move :is(select, input) { display: block; width: 100%; margin-top: 4px; }
+.move > input { margin: -4px 0 10px; }
+.move .hint { margin: -4px 0 10px; font-size: 12px; }
+.move .hint.error { color: var(--error); }
+.move .row { justify-content: flex-end; }
+
+@media (max-width: 600px) {
+  .scratchpad, .scratchpad.expanded { left: 0; width: auto; height: var(--visible-height, 100dvh); border-left: none; }
+  .scratchpad > header { padding-left: 16px; }
+  .scratchpad > header .status { display: block; position: static; padding: 0 6px 0 0; background: none; }
+  .pad-scroll { padding-inline: 16px; }
+  .pad-grip, .scratchpad > header .icon:not(:last-child) { display: none; } /* already full size */
+  .scratchpad > footer > button, .scratchpad .icon { min-width: 40px; height: 40px; }
+}

@@ -5,7 +5,9 @@ import { ExportDialog, lastDays, wholeNotes } from "./exportDialog";
 import { initNotes, noteDates, onChange, reload } from "./notes";
 import { copyWithFeedback, type SaveStatus } from "./noteView";
 import { SearchDialog, TopicsView } from "./results";
+import { Scratchpad } from "./scratchpad/panel";
 import { inRange } from "./search";
+import { SCRATCHPAD } from "./storage";
 import { getToken, push, setToken, sync, type SyncResult, type SyncState } from "./sync";
 import { Timeline } from "./timeline";
 import "./style.css";
@@ -35,6 +37,12 @@ const STATUS: Record<SaveStatus, string> = {
   error: "Not saved: browser storage is full or blocked. Retrying…",
 };
 
+const unpushed = new Set<string>(); // dates, or SCRATCHPAD
+function saved(id: string): void {
+  unpushed.add(id);
+  void runSync();
+}
+
 initNotes();
 
 const timeline = new Timeline({
@@ -42,10 +50,7 @@ const timeline = new Timeline({
     saveState = s;
     showStatus();
   },
-  onSaved(date) {
-    unpushed.add(date);
-    void runSync();
-  },
+  onSaved: saved,
   onFilter: (filter) => go(filter ? `#timeline/${filter}` : "#timeline"),
 });
 const today = () => timeline.today;
@@ -53,7 +58,17 @@ const topicsView = new TopicsView(today, openBlock);
 const search = new SearchDialog(today, openBlock, () => exportDialog.show("results"));
 const exportDialog = new ExportDialog(today, () => search.current());
 const calendar = new Calendar(today, (date) => openDate(date));
-document.body.append(search.el, exportDialog.el);
+const scratchpadBtn = $<HTMLButtonElement>("scratchpad-btn");
+const scratchpad = new Scratchpad(scratchpadBtn, {
+  onSaved: () => saved(SCRATCHPAD),
+  flushNotes: () => timeline.flush(),
+  onNoteChanged(date) {
+    reload([date]); // an open editor takes the new text over and keeps its cursor
+    saved(date);
+  },
+  noteDates,
+});
+document.body.append(search.el, exportDialog.el, scratchpad.el);
 $("calendar-btn").after(calendar.el);
 $<HTMLButtonElement>("calendar-btn").popoverTargetElement = calendar.el;
 
@@ -138,6 +153,7 @@ $("today-btn").addEventListener("click", () => {
   openToday();
 });
 $("search-btn").addEventListener("click", () => search.show());
+scratchpadBtn.addEventListener("click", () => scratchpad.toggle());
 $("export-btn").addEventListener("click", () => {
   menu.hidePopover();
   timeline.flush();
@@ -160,6 +176,14 @@ copyAgentBtn.addEventListener("click", () => {
 });
 
 document.addEventListener("keydown", (e) => {
+  // By position: with Shift the key is ">" on some layouts and ":" on others.
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === "Period") {
+    e.preventDefault();
+    if (e.repeat) return;
+    document.querySelector<HTMLDialogElement>("dialog[open]")?.close(); // it would cover the scratchpad
+    scratchpad.toggle();
+    return;
+  }
   if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || document.querySelector("dialog[open]")) return;
   if (e.key.toLowerCase() === "k") {
     e.preventDefault();
@@ -174,10 +198,12 @@ document.addEventListener("keydown", (e) => {
 
 // ---------- saving when the page goes away ----------
 
+const flushAll = (): boolean => [timeline.flush(), scratchpad.flush()].every(Boolean);
+
 window.addEventListener("beforeunload", (e) => {
-  if (!timeline.flush()) e.preventDefault(); // unsaved text exists only in this page
+  if (!flushAll()) e.preventDefault(); // unsaved text exists only in this page
 });
-window.addEventListener("pagehide", () => timeline.flush());
+window.addEventListener("pagehide", flushAll);
 
 // ---------- sync ----------
 
@@ -193,7 +219,6 @@ const SYNC_PROBLEM: Partial<Record<SyncState, string>> = {
   failed: "Sync failed",
 };
 
-const unpushed = new Set<string>();
 let syncing = false;
 let fullSync = false;
 
@@ -203,6 +228,7 @@ async function runSync(full = false): Promise<void> {
   if (syncing) return; // the loop below picks it up
   syncing = true;
   syncBtn.textContent = SYNC_LABEL.syncing;
+  scratchpad.setSync("syncing");
   let state: SyncState = "synced";
   while (fullSync || unpushed.size) {
     const dates = [...unpushed];
@@ -211,13 +237,15 @@ async function runSync(full = false): Promise<void> {
     fullSync = false;
     const result: SyncResult = isFull ? await sync() : await push(dates);
     state = result.state;
-    reload(result.changed);
+    reload(result.changed.filter((id) => id !== SCRATCHPAD));
+    scratchpad.refresh();
     if (isFull) timeline.refresh([]); // conflicts may have been recorded
     if (state !== "synced") break; // whatever wasn't pushed is found again by the next full sync
     if (result.stale) fullSync = true;
   }
   syncing = false;
   syncBtn.textContent = SYNC_LABEL[state];
+  scratchpad.setSync(state);
   syncProblem = state === "locked" && getToken() ? "Sync locked" : (SYNC_PROBLEM[state] ?? "");
   showStatus();
 }
@@ -243,7 +271,7 @@ function wake(): void {
 
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") wake();
-  else timeline.flush();
+  else flushAll();
 });
 window.addEventListener("focus", wake);
 window.addEventListener("online", () => void runSync(true));
@@ -253,6 +281,7 @@ setInterval(() => {
 
 // ---------- start ----------
 
+scratchpad.recover();
 applyHash();
 // An empty day is ready to type in. On touch screens that would open the keyboard over the notes.
 if (matchMedia("(pointer: fine)").matches) timeline.focusEmptyToday();

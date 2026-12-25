@@ -1,6 +1,6 @@
 import type { NoteBlock } from "./blocks";
 import { addDays, shortDate } from "./dates";
-import { button, h } from "./dom";
+import { button, downloadMarkdown, h } from "./dom";
 import { buildExport, excerpt, formatSize, type ExportNote } from "./export";
 import { findBlocks, getNote, noteDates, topics } from "./notes";
 import { copyWithFeedback } from "./noteView";
@@ -150,8 +150,6 @@ export class ExportDialog {
   }
 
   private download(): void {
-    const url = URL.createObjectURL(new Blob([this.build().markdown], { type: "text/markdown" }));
-    h("a", { href: url, download: `notes-${this.today()}.md` }).click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadMarkdown(`notes-${this.today()}.md`, this.build().markdown);
   }
 }

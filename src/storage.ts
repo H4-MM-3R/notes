@@ -1,12 +1,16 @@
 // Notes are cached per day in localStorage under "notes:YYYY-MM-DD" as JSON
 // {text, updatedAt}. An empty text is kept (not deleted) so clearing a note syncs too.
 // Next to them, never under the "notes:" prefix:
+//   notes-scratchpad             the scratchpad, same shape as a note
 //   notes-sync-base              {date: updatedAt} last version this device and the server agreed on
 //   notes-conflict:<date>:<ts>   a version that lost a conflict, kept until the user handles it
 import { isEmptyMarkdown } from "./blocks";
 import { isDateKey } from "./dates";
 
 export const PREFIX = "notes:";
+/** The scratchpad is stored and synced like a note, under this instead of a date. */
+export const SCRATCHPAD = "scratchpad";
+export const SCRATCHPAD_KEY = "notes-scratchpad";
 const CONFLICT_PREFIX = "notes-conflict:";
 const BASE_KEY = "notes-sync-base";
 
@@ -15,7 +19,7 @@ export interface Entry {
   updatedAt: number;
 }
 
-function read<T>(key: string): T | null {
+export function readKey<T>(key: string): T | null {
   try {
     const raw = localStorage.getItem(key);
     return raw === null ? null : (JSON.parse(raw) as T);
@@ -24,7 +28,7 @@ function read<T>(key: string): T | null {
   }
 }
 
-function write(key: string, value: unknown): boolean {
+export function writeKey(key: string, value: unknown): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(value));
     return true;
@@ -34,8 +38,16 @@ function write(key: string, value: unknown): boolean {
 }
 
 function readEntry(storageKey: string): Entry | null {
-  const v = read<Entry>(storageKey);
+  const v = readKey<Entry>(storageKey);
   return typeof v?.text === "string" && typeof v?.updatedAt === "number" ? v : null;
+}
+
+export function removeKey(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    /* unavailable */
+  }
 }
 
 function keysWith(prefix: string): string[] {
@@ -46,11 +58,15 @@ function keysWith(prefix: string): string[] {
   }
 }
 
-export const getEntry = (date: string): Entry | null => readEntry(PREFIX + date);
+const entryKey = (id: string): string => (id === SCRATCHPAD ? SCRATCHPAD_KEY : PREFIX + id);
+
+/** `id` is a date or SCRATCHPAD, here and in everything below that takes one entry. */
+export const getEntry = (id: string): Entry | null => readEntry(entryKey(id));
 
 /** False when the browser refused the write; the caller still holds the only copy. */
-export const setEntry = (date: string, entry: Entry): boolean => write(PREFIX + date, entry);
+export const setEntry = (id: string, entry: Entry): boolean => writeKey(entryKey(id), entry);
 
+/** All notes, without the scratchpad. */
 export function allEntries(): Record<string, Entry> {
   const out: Record<string, Entry> = {};
   for (const k of keysWith(PREFIX)) {
@@ -63,10 +79,10 @@ export function allEntries(): Record<string, Entry> {
 
 // ---------- sync base ----------
 
-export const getBases = (): Record<string, number> => read<Record<string, number>>(BASE_KEY) ?? {};
+export const getBases = (): Record<string, number> => readKey<Record<string, number>>(BASE_KEY) ?? {};
 
 export function setBases(changes: Record<string, number>): void {
-  if (Object.keys(changes).length) write(BASE_KEY, { ...getBases(), ...changes });
+  if (Object.keys(changes).length) writeKey(BASE_KEY, { ...getBases(), ...changes });
 }
 
 // ---------- conflicts ----------
@@ -79,24 +95,19 @@ export interface Conflict extends Entry {
 /** Keep a version that is about to be overwritten. False means it could not be stored. */
 export function keepConflict(date: string, loser: Entry, winnerText: string): boolean {
   if (isEmptyMarkdown(loser.text) || winnerText.includes(loser.text.trim())) return true;
-  return write(`${CONFLICT_PREFIX}${date}:${loser.updatedAt}`, loser);
+  return writeKey(`${CONFLICT_PREFIX}${date}:${loser.updatedAt}`, loser);
 }
 
-export function getConflicts(): Conflict[] {
+/** Conflicts of all days, or of the scratchpad. */
+export function getConflicts(of?: typeof SCRATCHPAD): Conflict[] {
   return keysWith(CONFLICT_PREFIX).sort().flatMap((key) => {
     const entry = readEntry(key);
     const date = key.slice(CONFLICT_PREFIX.length).split(":")[0];
-    return entry && isDateKey(date) ? [{ ...entry, key, date }] : [];
+    return entry && (of ? date === of : isDateKey(date)) ? [{ ...entry, key, date }] : [];
   });
 }
 
-export function dropConflict(key: string): void {
-  try {
-    localStorage.removeItem(key);
-  } catch {
-    /* unavailable */
-  }
-}
+export const dropConflict = removeKey;
 
 // ---------- editing ----------
 

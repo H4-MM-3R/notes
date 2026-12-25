@@ -1,9 +1,14 @@
-// Vercel Function: GET /api/notes -> all notes, PUT /api/notes -> upsert one day.
+// Vercel Function: GET /api/notes -> all notes and the scratchpad, PUT /api/notes -> upsert one
+// day, or the scratchpad when `date` is "scratchpad".
 // Storage: one Redis hash "notes" (field = YYYY-MM-DD, value = JSON {text, updatedAt}),
+// and hash "notes-scratchpad" with the single field "scratchpad",
 // accessed through the Upstash REST API (Vercel Marketplace "Upstash Redis").
 // Auth: every request needs `Authorization: Bearer $NOTES_TOKEN`.
 
 const HASH = "notes";
+// Kept out of the notes hash, so app versions that don't know it never see it as a note.
+const SCRATCHPAD = "scratchpad";
+const SCRATCHPAD_HASH = "notes-scratchpad";
 const MAX_TEXT = 500_000;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -68,13 +73,16 @@ async function handle(request: Request): Promise<Response> {
   if (!authorized(request)) return json({ error: "unauthorized" }, 401);
 
   if (request.method === "GET") {
-    const flat = (await redis(["HGETALL", HASH])) as string[];
+    const [flat, scratchpad] = (await Promise.all([
+      redis(["HGETALL", HASH]),
+      redis(["HGET", SCRATCHPAD_HASH, SCRATCHPAD]),
+    ])) as [string[], string | null];
     const notes: Record<string, Entry> = {};
     for (let i = 0; i < flat.length; i += 2) {
       const entry = parseEntry(flat[i + 1]);
       if (entry) notes[flat[i]] = entry;
     }
-    return json({ notes });
+    return json({ notes, scratchpad: parseEntry(scratchpad) });
   }
 
   if (request.method === "PUT") {
@@ -86,19 +94,20 @@ async function handle(request: Request): Promise<Response> {
     }
     const { date, text, updatedAt, base } = body;
     if (
-      typeof date !== "string" || !DATE_RE.test(date) ||
+      typeof date !== "string" || !(date === SCRATCHPAD || DATE_RE.test(date)) ||
       typeof text !== "string" || text.length > MAX_TEXT ||
       typeof updatedAt !== "number" || !Number.isFinite(updatedAt)
     ) {
       return json({ error: "invalid payload" }, 400);
     }
     // Last write wins: ignore stale updates.
-    const existing = parseEntry(await redis(["HGET", HASH, date]));
+    const hash = date === SCRATCHPAD ? SCRATCHPAD_HASH : HASH;
+    const existing = parseEntry(await redis(["HGET", hash, date]));
     if (existing && existing.updatedAt >= updatedAt) return json({ ok: true, stale: true });
     // `base` is the version the client edited (null: it knows of none). If another device
     // replaced that version, refuse, so the client merges first. Older clients don't send it.
     if (existing && base !== undefined && existing.updatedAt !== base) return json({ ok: true, stale: true });
-    await redis(["HSET", HASH, date, JSON.stringify({ text, updatedAt })]);
+    await redis(["HSET", hash, date, JSON.stringify({ text, updatedAt })]);
     return json({ ok: true });
   }
 

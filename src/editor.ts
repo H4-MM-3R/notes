@@ -1,8 +1,8 @@
-import { Editor, Extension } from "@tiptap/core";
+import { Editor, Extension, type AnyExtension } from "@tiptap/core";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Markdown, MarkdownManager } from "@tiptap/markdown";
-import type { Node } from "@tiptap/pm/model";
-import { Plugin } from "@tiptap/pm/state";
+import { NodeRange, type Node } from "@tiptap/pm/model";
+import { Plugin, Selection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import StarterKit from "@tiptap/starter-kit";
 import { findTags, parseNote } from "./blocks";
@@ -74,6 +74,23 @@ export function survivesRichEditor(md: string): boolean {
   }
 }
 
+/**
+ * The positions to delete to take out a selection: whole blocks when it covers their text,
+ * so that removing a paragraph or list item doesn't leave an empty one.
+ */
+function removal(doc: Node, from: number, to: number): { from: number; to: number } {
+  const $from = doc.resolve(from);
+  let $to = doc.resolve(to);
+  // Selecting a line with a triple click ends at the start of the next one.
+  if ($to.parentOffset === 0 && $to.depth > 0 && $to.before() > from) $to = Selection.near(doc.resolve($to.before()), -1).$to;
+  let range = $from.blockRange($to);
+  if (!range || $from.parentOffset > 0 || $to.parentOffset < $to.parent.content.size) return { from, to: $to.pos };
+  while (range.depth > 0 && range.startIndex === 0 && range.endIndex === range.parent.childCount) {
+    range = new NodeRange($from, $to, range.depth - 1);
+  }
+  return { from: range.start, to: range.end };
+}
+
 export interface NoteEditor {
   rich: boolean;
   getText(): string;
@@ -81,6 +98,18 @@ export interface NoteEditor {
   setText(md: string): void;
   focus(at?: "end" | { x: number; y: number }): void;
   destroy(): void;
+  /** The selected markdown, or everything. Null when nothing is selected. */
+  take(all: boolean): Taken | null;
+}
+
+export interface Taken {
+  markdown: string;
+  /** The markdown left once it is removed. */
+  remaining: string;
+  /** Whether the text is still what it was. */
+  isCurrent(): boolean;
+  /** Take it out of the editor, without reporting an update. Only while isCurrent(). */
+  remove(): void;
 }
 
 interface EditorConfig {
@@ -89,16 +118,17 @@ interface EditorConfig {
   label: string;
   placeholder: string;
   onUpdate: () => void;
+  extensions?: AnyExtension[];
 }
 
 export const createEditor = (c: EditorConfig): NoteEditor =>
   survivesRichEditor(c.text) ? richEditor(c) : plainEditor(c);
 
 /** Notes are stored as markdown but edited as rendered rich text. */
-function richEditor({ parent, text, label, placeholder, onUpdate }: EditorConfig): NoteEditor {
+function richEditor({ parent, text, label, placeholder, onUpdate, extensions = [] }: EditorConfig): NoteEditor {
   const editor = new Editor({
     element: parent,
-    extensions: [starterKit, Markdown, TagColours, Placeholder.configure({ placeholder })],
+    extensions: [starterKit, Markdown, TagColours, Placeholder.configure({ placeholder }), ...extensions],
     editorProps: { attributes: { "aria-label": label, role: "textbox", "aria-multiline": "true" } },
     content: text,
     contentType: "markdown",
@@ -133,6 +163,20 @@ function richEditor({ parent, text, label, placeholder, onUpdate }: EditorConfig
       editor.view.focus();
     },
     destroy: () => editor.destroy(),
+    take(all) {
+      const { doc, selection } = editor.state;
+      if (!all && selection.empty) return null;
+      const { from, to } = all ? { from: 0, to: doc.content.size } : selection;
+      const gone = all ? { from, to } : removal(doc, from, to);
+      const cut = () => editor.state.tr.delete(gone.from, gone.to);
+      const serialize = (d: Node) => editor.markdown!.serialize(d.toJSON());
+      return {
+        markdown: all ? this.getText() : serialize(doc.cut(from, to)),
+        remaining: all ? "" : serialize(cut().doc),
+        isCurrent: () => editor.state.doc.eq(doc),
+        remove: () => editor.view.dispatch(cut().setMeta("preventUpdate", true)),
+      };
+    },
   };
 }
 
@@ -147,7 +191,7 @@ function plainEditor({ parent, text, label, onUpdate }: EditorConfig): NoteEdito
     onUpdate();
   });
   parent.append(
-    h("p", { className: "hint" }, "Editing as plain Markdown: this note has formatting the rich editor would lose."),
+    h("p", { className: "hint" }, "Editing as plain Markdown: this text has formatting the rich editor would lose."),
     area,
   );
   requestAnimationFrame(fit);
@@ -168,5 +212,19 @@ function plainEditor({ parent, text, label, onUpdate }: EditorConfig): NoteEdito
       if (at === "end") area.setSelectionRange(area.value.length, area.value.length);
     },
     destroy: () => parent.replaceChildren(),
+    take(all) {
+      const { value } = area;
+      const [from, to] = all ? [0, value.length] : [area.selectionStart, area.selectionEnd];
+      if (!all && from === to) return null;
+      return {
+        markdown: all ? this.getText() : value.slice(from, to),
+        remaining: value.slice(0, from) + value.slice(to),
+        isCurrent: () => area.value === value,
+        remove() {
+          area.setRangeText("", from, to, "start");
+          fit();
+        },
+      };
+    },
   };
 }

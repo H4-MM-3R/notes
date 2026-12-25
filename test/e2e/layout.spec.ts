@@ -63,6 +63,7 @@ const SHAPES: Record<string, string> = {
   "ends in a heading": "text\n\n## heading",
   "ends in code": "text\n\n```\ncode\nmore\n```",
   "loose list and quote": "1. a\n\n2. b\n\n> q\n>\n> r",
+  "long code lines": `text\n\n\`\`\`\n${"wide ".repeat(60)}\nshort\n\`\`\``,
   rule: "a\n\n---\n\n`code` **b** [l](https://a.b)",
 };
 for (const [name, text] of Object.entries(SHAPES)) {
@@ -74,6 +75,33 @@ for (const [name, text] of Object.entries(SHAPES)) {
     expect([await box(page, "2026-12-22", ".note-body"), await box(page, "2026-12-20")]).toEqual(before);
   });
 }
+
+test("the scratchpad fits the screen and keeps its controls in reach", async ({ page }, info) => {
+  await open(page, SAMPLE);
+  await page.getByRole("button", { name: "Scratchpad" }).click();
+  const pad = page.getByRole("dialog", { name: "Scratchpad" });
+  const close = pad.getByRole("button", { name: "Close scratchpad" });
+  const screen = page.viewportSize()!;
+  const atRight = async () => expect(screen.width - (await close.boundingBox())!.x).toBeLessThan(75);
+  await atRight(); // also while there is no status to show
+  await page.keyboard.type("line\n".repeat(60));
+  await atRight();
+  for (const name of ["Close scratchpad", "Move to daily note", "Copy all", "More scratchpad actions"]) {
+    await expect(pad.getByRole("button", { name })).toBeInViewport({ ratio: 1 });
+  }
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  const more = pad.getByRole("button", { name: "More scratchpad actions" });
+  await more.click();
+  const menu = (await page.locator(".scratchpad .menu").boundingBox())!;
+  expect((await more.boundingBox())!.y - (menu.y + menu.height)).toBeLessThan(20); // right above its button
+  await page.keyboard.press("Escape");
+  const phone = info.project.name === "mobile";
+  if (phone) expect((await pad.boundingBox())!.width).toBe(screen.width);
+  await expect(page.locator("main")).toHaveJSProperty("inert", phone); // it covers everything there
+  await close.click();
+  await expect(pad).toBeHidden();
+  await expect(page.locator("main")).toHaveJSProperty("inert", false);
+});
 
 test("notes can be edited by touch", async ({ page }, info) => {
   await open(page, SAMPLE);

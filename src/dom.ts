@@ -33,3 +33,9 @@ export function reconcile(parent: Element, wanted: Element[]): void {
     if (parent.children[i] !== node) parent.insertBefore(node, parent.children[i] ?? null);
   });
 }
+
+export function downloadMarkdown(filename: string, markdown: string): void {
+  const url = URL.createObjectURL(new Blob([markdown], { type: "text/markdown" }));
+  h("a", { href: url, download: filename }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

@@ -1,4 +1,4 @@
-import { allEntries, getBases, getEntry, keepConflict, setBases, setEntry, type Entry } from "./storage";
+import { allEntries, getBases, getEntry, keepConflict, SCRATCHPAD, setBases, setEntry, type Entry } from "./storage";
 
 const TOKEN_KEY = "notes-sync-token";
 const PARALLEL_PUSHES = 6;
@@ -7,7 +7,7 @@ export type SyncState = "locked" | "synced" | "offline" | "failed";
 
 export interface SyncResult {
   state: SyncState;
-  /** dates whose local copy was replaced by a newer remote one */
+  /** dates (or SCRATCHPAD) whose local copy was replaced or renumbered */
   changed: string[];
   /** the server has versions this device hasn't seen: run a full sync() */
   stale: boolean;
@@ -90,13 +90,17 @@ export async function sync(): Promise<SyncResult> {
     const res = await fetch("/api/notes", { headers: auth(), cache: "no-store" });
     if (res.status === 401) return result("locked");
     if (!res.ok) return result("failed");
-    remote = ((await res.json()) as { notes: Record<string, Entry> }).notes ?? {};
+    const body = (await res.json()) as { notes?: Record<string, Entry>; scratchpad?: Entry | null };
+    remote = { ...body.notes };
+    if (body.scratchpad) remote[SCRATCHPAD] = body.scratchpad;
   } catch {
     return result("offline");
   }
 
   // Read local state *after* the network round-trip so edits made meanwhile win.
   const local = allEntries();
+  const scratchpad = getEntry(SCRATCHPAD);
+  if (scratchpad) local[SCRATCHPAD] = scratchpad;
   const bases = getBases();
   const agreed: Record<string, number> = {};
   const changed: string[] = [];
@@ -104,18 +108,29 @@ export async function sync(): Promise<SyncResult> {
   let stored = true;
 
   for (const date of new Set([...Object.keys(local), ...Object.keys(remote)])) {
-    const l = local[date];
+    let l = local[date];
     const r = remote[date];
     if (l && r) {
-      if (l.updatedAt === r.updatedAt) {
+      if (l.updatedAt === r.updatedAt && l.text === r.text) {
         if (bases[date] !== r.updatedAt) agreed[date] = r.updatedAt;
         continue;
       }
-      const bothEdited = l.updatedAt !== bases[date] && r.updatedAt !== bases[date];
+      const tie = l.updatedAt === r.updatedAt;
+      const bothEdited = tie || (l.updatedAt !== bases[date] && r.updatedAt !== bases[date]);
       const [winner, loser] = r.updatedAt > l.updatedAt ? [r, l] : [l, r];
       if (bothEdited && !keepConflict(date, loser, winner.text)) {
         stored = false; // no room to keep the loser: leave both sides as they are
         continue;
+      }
+      if (tie) {
+        // Two devices with slow clocks both used the next free version number. Move on to the
+        // one after, so that every later comparison can tell the texts apart.
+        l = { text: l.text, updatedAt: l.updatedAt + 1 };
+        if (!setEntry(date, l)) {
+          stored = false;
+          continue;
+        }
+        changed.push(date);
       }
     }
     if (r && (!l || r.updatedAt > l.updatedAt)) {

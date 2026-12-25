@@ -13,7 +13,7 @@ interface ExportOptions {
   intro?: string;
 }
 
-const stripBlankEdges = (md: string): string => md.replace(/^(?:[ \t]*\r?\n)+/, "").trimEnd();
+export const stripBlankEdges = (md: string): string => md.replace(/^(?:[ \t]*\r?\n)+/, "").trimEnd();
 
 /**
  * The original source of the chosen blocks, with the enclosing list items and quotes needed

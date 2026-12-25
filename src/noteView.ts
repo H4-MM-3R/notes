@@ -1,5 +1,6 @@
 import { blocksOf, getNote, hasNote, save } from "./notes";
 import type { NoteBlock } from "./blocks";
+import { conflictNotices } from "./conflicts";
 import { dateLabel, dayNumber, shortWeekday } from "./dates";
 import { button, h } from "./dom";
 import { createEditor, survivesRichEditor, type NoteEditor } from "./editor";
@@ -209,11 +210,11 @@ export class NoteView {
     if (!this.editor) return this.showPreview();
     const text = note?.text ?? "";
     const focused = this.el.contains(document.activeElement);
-    if (this.isToday && !focused) return void this.release(); // today's empty editor got a note
+    const wasEmpty = !this.editor.getText().trim();
+    if (this.isToday && !focused && wasEmpty) return void this.release(); // today's empty line got a note
     if (survivesRichEditor(text) === this.editor.rich) {
       this.version = note?.updatedAt ?? null;
       if (text === this.editor.getText()) return;
-      const wasEmpty = !this.editor.getText().trim();
       this.editor.setText(text);
       if (focused && wasEmpty) this.editor.focus("end"); // continue the note that arrived
       return;
@@ -240,20 +241,7 @@ export class NoteView {
     if (this.notices.dataset.shown === shown) return;
     this.notices.dataset.shown = shown;
     this.notices.replaceChildren(
-      ...conflicts.map((c) =>
-        h("details", { className: "conflict", open: true },
-          h("summary", {}, `Another version of this day was kept (edited ${new Date(c.updatedAt).toLocaleString()})`),
-          h("div", { className: "preview" }, renderNote(c.text)),
-          h("div", { className: "row" },
-            button("Add to note", () => this.mergeConflict(c)),
-            button("Delete this version", () => {
-              if (!confirm("Delete the kept version? This can't be undone.")) return;
-              dropConflict(c.key);
-              this.host.onConflictHandled();
-            }),
-          ),
-        ),
-      ),
+      ...conflictNotices(conflicts, "this day", "Add to note", (c) => this.mergeConflict(c), () => this.host.onConflictHandled()),
     );
   }
 
