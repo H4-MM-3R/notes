@@ -1,0 +1,85 @@
+import type { Page } from "@playwright/test";
+import { editorOf, expect, note, open, SAMPLE, test, TODAY } from "./helpers";
+
+const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+const box = async (page: Page, date: string, inner = "") => (await note(page, date).locator(inner || "xpath=.").first().boundingBox())!;
+
+const LONG = `https://example.com/${"long-path/".repeat(20)}\n\n\`\`\`\n${"wide ".repeat(60)}\n\`\`\``;
+
+test("fits the screen in both themes, at the same width in both views", async ({ page }) => {
+  await open(page, { ...SAMPLE, "2026-12-23": LONG });
+  expect((await page.locator(".toolbar").boundingBox())!.height).toBeLessThan(57);
+  for (const b of await page.locator(".actions > button").all()) await expect(b).toBeInViewport({ ratio: 1 });
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    const widths = [];
+    for (const view of ["timeline", "topics"]) {
+      await page.locator(`[data-view="${view}"]`).click();
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+      const main = (await page.locator("#view").boundingBox())!;
+      widths.push([main.x, main.width]);
+    }
+    expect(widths[0]).toEqual(widths[1]);
+    await page.locator("#search-btn").click();
+    await page.keyboard.type("dns");
+    await expect(page.locator("dialog mark").first()).toBeVisible();
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+    await page.keyboard.press("Escape");
+  }
+});
+
+test("fits a narrow phone", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 700 });
+  await open(page, { ...SAMPLE, "2026-12-23": LONG });
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  expect((await page.locator(".toolbar").boundingBox())!.height).toBeLessThan(57);
+  for (const b of await page.locator(".actions > button").all()) await expect(b).toBeInViewport({ ratio: 1 });
+});
+
+test("a day is as tall as its text, and today looks like the others", async ({ page }) => {
+  const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i}`).join("\n\n");
+  await open(page, { "2026-12-22": lines(1), "2026-12-21": lines(5), "2026-12-20": lines(40) });
+  const LINE = 24;
+  const body = async (date: string) => (await box(page, date, ".note-body")).height;
+  expect(await body(TODAY)).toBe(LINE); // empty: one placeholder line
+  expect(await body("2026-12-22")).toBe(LINE);
+  expect(await body("2026-12-21")).toBe(5 * LINE + 4 * 8);
+  expect(await body("2026-12-20")).toBe(40 * LINE + 39 * 8);
+  expect((await box(page, TODAY)).height).toBeLessThanOrEqual((await box(page, "2026-12-22")).height);
+  expect((await box(page, TODAY, "h3")).x).toBe((await box(page, "2026-12-22", "h3")).x);
+  expect((await box(page, TODAY, ".note-body")).x).toBe((await box(page, "2026-12-22", ".note-body")).x);
+  // The editor grows with the text.
+  await editorOf(page, TODAY).click();
+  await page.keyboard.type("a");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("b");
+  expect(await body(TODAY)).toBe(2 * LINE + 8);
+});
+
+const SHAPES: Record<string, string> = {
+  paragraphs: "one #tag\n\ntwo\nsoft break\n\nthree  \nhard break",
+  "blank lines": "a\n\n\n\nb\n\n# h\n\n\n\nc",
+  "ends in a list": "text\n\n- a\n  - b\n  - c\n- d",
+  "ends in a heading": "text\n\n## heading",
+  "ends in code": "text\n\n```\ncode\nmore\n```",
+  "loose list and quote": "1. a\n\n2. b\n\n> q\n>\n> r",
+  rule: "a\n\n---\n\n`code` **b** [l](https://a.b)",
+};
+for (const [name, text] of Object.entries(SHAPES)) {
+  test(`editing does not move the text: ${name}`, async ({ page }) => {
+    await open(page, { "2026-12-22": text, "2026-12-20": "below" });
+    const before = [await box(page, "2026-12-22", ".note-body"), await box(page, "2026-12-20")];
+    await note(page, "2026-12-22").locator(".note-body").click({ position: { x: 3, y: 10 } });
+    await expect(editorOf(page, "2026-12-22")).toBeFocused();
+    expect([await box(page, "2026-12-22", ".note-body"), await box(page, "2026-12-20")]).toEqual(before);
+  });
+}
+
+test("notes can be edited by touch", async ({ page }, info) => {
+  await open(page, SAMPLE);
+  const edit = note(page, "2026-12-22").getByRole("button", { name: "Edit" });
+  if (info.project.name === "mobile") await expect(edit).toHaveCSS("opacity", "1");
+  else await note(page, "2026-12-22").hover();
+  await edit.click();
+  await expect(editorOf(page, "2026-12-22")).toBeFocused();
+});

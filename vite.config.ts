@@ -1,3 +1,5 @@
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 
-export default defineConfig({});
+export default defineConfig({
+  test: { include: ["test/unit/**/*.test.ts"], env: { TZ: "Asia/Kolkata" } },
+});

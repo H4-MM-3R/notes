@@ -1,113 +1,183 @@
-import { Editor } from "@tiptap/core";
-import StarterKit from "@tiptap/starter-kit";
-import { Markdown } from "@tiptap/markdown";
-import Placeholder from "@tiptap/extension-placeholder";
-import { allEntries, dateKey, hasNote, loadNote, saveNote } from "./storage";
-import { getToken, setToken, sync, type SyncState } from "./sync";
+import type { NoteBlock } from "./blocks";
+import { Calendar } from "./calendar";
+import { buildExport } from "./export";
+import { ExportDialog, lastDays, wholeNotes } from "./exportDialog";
+import { initNotes, noteDates, onChange, reload } from "./notes";
+import { copyWithFeedback, type SaveStatus } from "./noteView";
+import { SearchDialog, TopicsView } from "./results";
+import { inRange } from "./search";
+import { getToken, push, setToken, sync, type SyncResult, type SyncState } from "./sync";
+import { Timeline } from "./timeline";
 import "./style.css";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-const currentDateEl = $<HTMLElement>("current-date");
-const saveStatus = $<HTMLElement>("save-status");
+const page = $("view");
+const saveStatus = $("save-status");
 const syncBtn = $<HTMLButtonElement>("sync-btn");
-const copyBtn = $<HTMLButtonElement>("copy-all");
 const copyAgentBtn = $<HTMLButtonElement>("copy-agent");
-const monthLabel = $<HTMLElement>("month-label");
-const grid = $<HTMLElement>("cal-grid");
 
-const today = new Date();
-let selected = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-let viewYear = selected.getFullYear();
-let viewMonth = selected.getMonth();
-let saveTimer: number | undefined;
-let dirty = false;
+// ---------- views ----------
 
-// ---------- editor ----------
+let saveState: SaveStatus = "";
+let syncProblem = "";
 
-// Notes are stored as markdown but edited as rendered rich text (no preview toggle).
-const editor = new Editor({
-  element: $("editor"),
-  extensions: [
-    StarterKit.configure({
-      link: { openOnClick: true, autolink: true, linkOnPaste: true },
-    }),
-    Markdown,
-    Placeholder.configure({ placeholder: "Paste links, jot notes…" }),
-  ],
-  onUpdate: () => {
-    dirty = true;
-    saveStatus.textContent = "Editing…";
-    clearTimeout(saveTimer);
-    saveTimer = window.setTimeout(flushSave, 400);
+/** Saving and sync share one quiet line; sync only appears when something is wrong. */
+function showStatus(): void {
+  saveStatus.textContent = saveState === "error" ? STATUS.error : [STATUS[saveState], syncProblem].filter(Boolean).join(" · ");
+  saveStatus.classList.toggle("error", saveState === "error");
+}
+
+const STATUS: Record<SaveStatus, string> = {
+  "": "",
+  saving: "Saving…",
+  saved: "Saved",
+  error: "Not saved: browser storage is full or blocked. Retrying…",
+};
+
+initNotes();
+
+const timeline = new Timeline({
+  onStatus(s) {
+    saveState = s;
+    showStatus();
   },
+  onSaved(date) {
+    unpushed.add(date);
+    void runSync();
+  },
+  onFilter: (filter) => go(filter ? `#timeline/${filter}` : "#timeline"),
+});
+const today = () => timeline.today;
+const topicsView = new TopicsView(today, openBlock);
+const search = new SearchDialog(today, openBlock, () => exportDialog.show("results"));
+const exportDialog = new ExportDialog(today, () => search.current());
+const calendar = new Calendar(today, (date) => openDate(date));
+document.body.append(search.el, exportDialog.el);
+$("calendar-btn").after(calendar.el);
+$<HTMLButtonElement>("calendar-btn").popoverTargetElement = calendar.el;
+
+type ViewName = "timeline" | "topics";
+let current: ViewName | null = null;
+let currentHash = "";
+const scrollPositions = new Map<string, number>();
+history.scrollRestoration = "manual"; // done below, per view and filter
+
+/** Views live in the URL hash (#timeline/week, #topics/a,b) so Back returns to the same place. */
+function applyHash(): void {
+  // Links from when the weekly view was separate.
+  const weekly = /^#weekly(?:\/(.+))?$/.exec(location.hash);
+  if (weekly) history.replaceState(null, "", weekly[1] ? `#timeline/week:${weekly[1]}` : "#timeline/week");
+
+  const [name, arg = ""] = location.hash.slice(1).split("/");
+  const next: ViewName = name === "topics" ? name : "timeline";
+  if (current) scrollPositions.set(currentHash, window.scrollY);
+  const switched = current !== next;
+  const moved = currentHash !== location.hash;
+  current = next;
+  currentHash = location.hash;
+  for (const a of document.querySelectorAll<HTMLElement>("#views a")) {
+    if (a.dataset.view === next) {
+      a.setAttribute("aria-current", "page");
+      if (location.hash) a.setAttribute("href", location.hash); // the tab leads back to this selection
+    } else a.removeAttribute("aria-current");
+  }
+
+  if (next === "topics") {
+    timeline.leave();
+    topicsView.show(arg ? arg.split(",").map(safeDecode) : []);
+    page.replaceChildren(topicsView.el);
+  } else {
+    if (switched) page.replaceChildren(timeline.el);
+    timeline.setFilter(safeDecode(arg));
+  }
+  if (switched || moved) window.scrollTo({ top: scrollPositions.get(currentHash) ?? 0 });
+}
+
+function safeDecode(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
+function go(hash: string): void {
+  if (location.hash !== hash) history.pushState(null, "", hash);
+  applyHash();
+}
+
+function openDate(date: string, block?: NoteBlock): void {
+  if (current !== "timeline" || !timeline.includes(date)) go("#timeline");
+  timeline.goTo(date, block);
+}
+
+function openBlock(block: NoteBlock): void {
+  openDate(block.date, block);
+}
+
+function openToday(): void {
+  if (current !== "timeline" || !timeline.includes(today())) go("#timeline");
+  timeline.writeToday();
+}
+
+onChange((dates) => {
+  timeline.refresh(dates);
+  if (current === "topics") topicsView.render();
+  search.refresh();
+  calendar.refresh();
 });
 
-const getText = () => editor.getMarkdown();
-const setText = (md: string) =>
-  editor.commands.setContent(md, { contentType: "markdown", emitUpdate: false });
+window.addEventListener("hashchange", applyHash);
 
-function loadSelected() {
-  setText(loadNote(dateKey(selected)));
-  currentDateEl.textContent = selected.toLocaleDateString(undefined, {
-    weekday: "long",
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-  saveStatus.textContent = "";
-  editor.commands.focus("end");
-}
+// ---------- toolbar and shortcuts ----------
 
-function flushSave() {
-  if (!dirty) return;
-  clearTimeout(saveTimer);
-  dirty = false;
-  saveNote(dateKey(selected), getText());
-  saveStatus.textContent = "Saved";
-  renderCalendar();
-  void runSync();
-}
-
-window.addEventListener("beforeunload", flushSave);
-
-copyBtn.addEventListener("click", async () => {
-  try {
-    await navigator.clipboard.writeText(getText());
-    copyBtn.textContent = "Copied!";
-  } catch {
-    copyBtn.textContent = "Failed";
-  }
-  setTimeout(() => (copyBtn.textContent = "Copy"), 1200);
+const menu = $("menu");
+$("today-btn").addEventListener("click", () => {
+  menu.hidePopover();
+  openToday();
+});
+$("search-btn").addEventListener("click", () => search.show());
+$("export-btn").addEventListener("click", () => {
+  menu.hidePopover();
+  timeline.flush();
+  exportDialog.show();
 });
 
 // Copy the last AGENT_DAYS days of notes as one compact block to paste into Claude.
 const AGENT_DAYS = 30;
 
-function agentContext(): { text: string; days: number } {
-  const cutoff = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (AGENT_DAYS - 1));
-  const since = dateKey(cutoff);
-  const rows = Object.entries(allEntries())
-    .filter(([date, e]) => date >= since && e.text.trim())
-    .sort((a, b) => (a[0] < b[0] ? 1 : -1)); // newest first
-  const body = rows.map(([date, e]) => `## ${date}\n${e.text.trim()}`).join("\n\n");
-  const header =
-    `My daily scratch notes (mostly links and keywords I saved to check or remember), ` +
-    `newest first, last ${AGENT_DAYS} days:\n\n`;
-  return { text: header + (body || "(no notes in this period)"), days: rows.length };
-}
-
-copyAgentBtn.addEventListener("click", async () => {
-  flushSave(); // include edits still in the debounce window
-  const { text, days } = agentContext();
-  try {
-    await navigator.clipboard.writeText(text);
-    copyAgentBtn.textContent = `Copied ${days}d`;
-  } catch {
-    copyAgentBtn.textContent = "Failed";
-  }
-  setTimeout(() => (copyAgentBtn.textContent = "Copy to agent"), 1500);
+copyAgentBtn.addEventListener("click", () => {
+  timeline.flush(); // include edits still in the debounce window
+  const { from, to } = lastDays(today(), AGENT_DAYS);
+  const { markdown, count } = buildExport(wholeNotes(noteDates().filter((d) => inRange(d, from, to))), {
+    from,
+    to,
+    newestFirst: true,
+    intro: "My daily scratch notes (mostly links and keywords I saved to check or remember), newest first.",
+  });
+  void copyWithFeedback(copyAgentBtn, markdown, `Copied ${count}d`);
 });
+
+document.addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || document.querySelector("dialog[open]")) return;
+  if (e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    timeline.flush();
+    search.show();
+  } else if (e.key === "Enter" && !(e.target as Element).closest("[contenteditable=true], textarea, input")) {
+    // Inside an editor this inserts a line break.
+    e.preventDefault();
+    openToday();
+  }
+});
+
+// ---------- saving when the page goes away ----------
+
+window.addEventListener("beforeunload", (e) => {
+  if (!timeline.flush()) e.preventDefault(); // unsaved text exists only in this page
+});
+window.addEventListener("pagehide", () => timeline.flush());
 
 // ---------- sync ----------
 
@@ -115,28 +185,41 @@ const SYNC_LABEL: Record<SyncState | "syncing", string> = {
   syncing: "Syncing…",
   synced: "Synced ✓",
   offline: "Offline",
+  failed: "Sync failed",
   locked: "Unlock sync",
 };
+const SYNC_PROBLEM: Partial<Record<SyncState, string>> = {
+  offline: "Offline",
+  failed: "Sync failed",
+};
 
+const unpushed = new Set<string>();
 let syncing = false;
-let syncAgain = false;
+let fullSync = false;
 
-async function runSync() {
-  if (syncing) { syncAgain = true; return; }
+/** After a save only the changed days are pushed; `full` also pulls every note. */
+async function runSync(full = false): Promise<void> {
+  fullSync ||= full;
+  if (syncing) return; // the loop below picks it up
   syncing = true;
   syncBtn.textContent = SYNC_LABEL.syncing;
-  const { state, changed } = await sync();
+  let state: SyncState = "synced";
+  while (fullSync || unpushed.size) {
+    const dates = [...unpushed];
+    const isFull = fullSync;
+    unpushed.clear();
+    fullSync = false;
+    const result: SyncResult = isFull ? await sync() : await push(dates);
+    state = result.state;
+    reload(result.changed);
+    if (isFull) timeline.refresh([]); // conflicts may have been recorded
+    if (state !== "synced") break; // whatever wasn't pushed is found again by the next full sync
+    if (result.stale) fullSync = true;
+  }
   syncing = false;
   syncBtn.textContent = SYNC_LABEL[state];
-  if (changed.length) {
-    // Refresh the open note only if the user has no unsaved typing.
-    if (changed.includes(dateKey(selected)) && !dirty) {
-      const fresh = loadNote(dateKey(selected));
-      if (fresh !== getText()) setText(fresh);
-    }
-    renderCalendar();
-  }
-  if (syncAgain) { syncAgain = false; void runSync(); }
+  syncProblem = state === "locked" && getToken() ? "Sync locked" : (SYNC_PROBLEM[state] ?? "");
+  showStatus();
 }
 
 syncBtn.addEventListener("click", () => {
@@ -145,72 +228,32 @@ syncBtn.addEventListener("click", () => {
     if (!token) return;
     setToken(token.trim());
   }
-  void runSync();
+  void runSync(true);
 });
+
+let lastWake = 0;
+
+function wake(): void {
+  if (timeline.checkDay()) applyHash();
+  // Returning to the tab fires both visibilitychange and focus; download the notes once.
+  if (Date.now() - lastWake < 2000) return;
+  lastWake = Date.now();
+  void runSync(true);
+}
 
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") void runSync();
+  if (document.visibilityState === "visible") wake();
+  else timeline.flush();
 });
-window.addEventListener("focus", () => void runSync());
+window.addEventListener("focus", wake);
+window.addEventListener("online", () => void runSync(true));
 setInterval(() => {
-  if (document.visibilityState === "visible") void runSync();
+  if (document.visibilityState === "visible") wake();
 }, 30_000);
 
-// ---------- calendar ----------
+// ---------- start ----------
 
-function selectDate(d: Date) {
-  flushSave();
-  selected = d;
-  viewYear = d.getFullYear();
-  viewMonth = d.getMonth();
-  renderCalendar();
-  loadSelected();
-}
-
-function renderCalendar() {
-  monthLabel.textContent = new Date(viewYear, viewMonth, 1).toLocaleDateString(undefined, {
-    month: "long",
-    year: "numeric",
-  });
-
-  const firstWeekday = new Date(viewYear, viewMonth, 1).getDay();
-  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-  const todayKey = dateKey(today);
-  const selectedKey = dateKey(selected);
-
-  grid.replaceChildren();
-  for (let i = 0; i < firstWeekday; i++) grid.append(document.createElement("span"));
-
-  for (let day = 1; day <= daysInMonth; day++) {
-    const d = new Date(viewYear, viewMonth, day);
-    const key = dateKey(d);
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "cal-day";
-    btn.textContent = String(day);
-    if (key === todayKey) btn.classList.add("today");
-    if (key === selectedKey) btn.classList.add("selected");
-    if (hasNote(key)) btn.classList.add("has-note");
-    btn.addEventListener("click", () => selectDate(d));
-    grid.append(btn);
-  }
-}
-
-$("prev-month").addEventListener("click", () => {
-  viewMonth--;
-  if (viewMonth < 0) { viewMonth = 11; viewYear--; }
-  renderCalendar();
-});
-$("next-month").addEventListener("click", () => {
-  viewMonth++;
-  if (viewMonth > 11) { viewMonth = 0; viewYear++; }
-  renderCalendar();
-});
-$("go-today").addEventListener("click", () =>
-  selectDate(new Date(today.getFullYear(), today.getMonth(), today.getDate())),
-);
-
-renderCalendar();
-loadSelected();
-syncBtn.textContent = getToken() ? SYNC_LABEL.syncing : SYNC_LABEL.locked;
-void runSync();
+applyHash();
+// An empty day is ready to type in. On touch screens that would open the keyboard over the notes.
+if (matchMedia("(pointer: fine)").matches) timeline.focusEmptyToday();
+void runSync(true);

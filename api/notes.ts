@@ -78,13 +78,13 @@ async function handle(request: Request): Promise<Response> {
   }
 
   if (request.method === "PUT") {
-    let body: { date?: unknown; text?: unknown; updatedAt?: unknown };
+    let body: { date?: unknown; text?: unknown; updatedAt?: unknown; base?: unknown };
     try {
       body = await request.json();
     } catch {
       return json({ error: "bad json" }, 400);
     }
-    const { date, text, updatedAt } = body;
+    const { date, text, updatedAt, base } = body;
     if (
       typeof date !== "string" || !DATE_RE.test(date) ||
       typeof text !== "string" || text.length > MAX_TEXT ||
@@ -95,6 +95,9 @@ async function handle(request: Request): Promise<Response> {
     // Last write wins: ignore stale updates.
     const existing = parseEntry(await redis(["HGET", HASH, date]));
     if (existing && existing.updatedAt >= updatedAt) return json({ ok: true, stale: true });
+    // `base` is the version the client edited (null: it knows of none). If another device
+    // replaced that version, refuse, so the client merges first. Older clients don't send it.
+    if (existing && base !== undefined && existing.updatedAt !== base) return json({ ok: true, stale: true });
     await redis(["HSET", HASH, date, JSON.stringify({ text, updatedAt })]);
     return json({ ok: true });
   }
