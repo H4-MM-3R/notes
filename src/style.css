@@ -6,6 +6,7 @@
   --border: #e7e5e4;
   --accent: #2563eb;
   --accent-soft: #dbeafe;
+  --tag: #7c3aed;
   --hit: #fde68a;
   --error: #b91c1c;
   --width: 800px; /* including the side padding */
@@ -26,6 +27,7 @@
     --border: #292524;
     --accent: #60a5fa;
     --accent-soft: #1e3a5f;
+    --tag: #c084fc;
     --hit: #713f12;
     --error: #fca5a5;
   }
@@ -203,7 +205,7 @@ a { color: var(--accent); }
   pointer-events: none;
 }
 .plain-editor { display: block; width: 100%; padding: 0; border: none; outline: none; resize: none; background: none; font-family: var(--mono); font-size: 14px; line-height: 1.6; }
-.tag { color: var(--accent); text-decoration: none; }
+.tag { color: var(--tag); text-decoration: none; }
 .tag:hover { text-decoration: underline; }
 mark { background: var(--hit); color: inherit; border-radius: 2px; }
 
