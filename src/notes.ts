@@ -1,5 +1,5 @@
 // In-memory view of the stored notes plus the derived block index. All views read from here.
-import { extractBlocks, isEmptyMarkdown, type NoteBlock } from "./blocks";
+import { extractBlocks, isAuxiliary, isEmptyMarkdown, type NoteBlock } from "./blocks";
 import { matches, type Filter } from "./search";
 import { allEntries, getEntry, PREFIX, saveNote, type Entry, type SaveResult } from "./storage";
 
@@ -70,7 +70,7 @@ export function topics(): [string, NoteBlock[]][] {
   for (const date of noteDates()) {
     if (!ready && !index.has(date)) continue;
     for (const b of blocksOf(date)) {
-      if (b.tagOnly) continue;
+      if (isAuxiliary(b)) continue;
       for (const tag of b.tags) {
         const list = byTag.get(tag);
         if (list) list.push(b);

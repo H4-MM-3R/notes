@@ -1,13 +1,58 @@
+import context from "../api/context";
+import contextSettings from "../api/context-settings";
 import api from "../api/notes";
 import type { Entry } from "../src/storage";
 
 export const TOKEN = "test-token";
 const REDIS_URL = "http://redis.test";
 
-/** The real API handler on top of an in-memory hash instead of Upstash. */
+/** The Redis commands the API uses, in memory. Expiry follows Date.now(). */
+class FakeRedis {
+  private strings = new Map<string, { value: string; expires: number }>();
+  private hashes = new Map<string, Map<string, string>>();
+  readonly commands: string[][] = [];
+  failing: RegExp | null = null;
+
+  hash(key: string): Map<string, string> {
+    let h = this.hashes.get(key);
+    if (!h) this.hashes.set(key, (h = new Map()));
+    return h;
+  }
+  keys = (): string[] => [...this.strings.keys()];
+  get(key: string): string | null {
+    const e = this.strings.get(key);
+    return e && e.expires > Date.now() ? e.value : null;
+  }
+
+  run([cmd, key, ...args]: string[]): unknown {
+    this.commands.push([cmd, key, ...args]);
+    if (this.failing?.test(`${cmd} ${key}`)) throw new Error("down");
+    const ttl = (seconds: string) => Date.now() + Number(seconds) * 1000;
+    switch (cmd) {
+      case "HGETALL": return [...this.hash(key)].flat();
+      case "HGET": return this.hash(key).get(args[0]) ?? null;
+      case "HMGET": return args.map((f) => this.hash(key).get(f) ?? null);
+      case "HSET": this.hash(key).set(args[0], args[1]); return 1;
+      case "GET": return this.get(key);
+      case "SET": this.strings.set(key, { value: String(args[0]), expires: args[1] === "EX" ? ttl(args[2]) : Infinity }); return "OK";
+      case "DEL": return Number(this.strings.delete(key));
+      case "INCR": {
+        const n = Number(this.get(key) ?? 0) + 1;
+        this.strings.set(key, { value: String(n), expires: this.strings.get(key)?.expires ?? Infinity });
+        return n;
+      }
+      case "EXPIRE": this.strings.set(key, { value: this.get(key)!, expires: ttl(args[0]) }); return 1;
+      default: throw new Error(`unexpected command ${cmd}`);
+    }
+  }
+}
+
+/** The real API handlers on top of an in-memory Redis instead of Upstash. */
 export function fakeServer(notes: Record<string, Entry> = {}) {
-  const hash = new Map(Object.entries(notes).map(([k, v]) => [k, JSON.stringify(v)]));
-  const scratchpad = new Map<string, string>();
+  const redis = new FakeRedis();
+  const hash = redis.hash("notes");
+  for (const [k, v] of Object.entries(notes)) hash.set(k, JSON.stringify(v));
+  const scratchpad = redis.hash("notes-scratchpad");
   const log: string[] = [];
 
   async function handle(request: Request): Promise<Response> {
@@ -16,14 +61,12 @@ export function fakeServer(notes: Record<string, Entry> = {}) {
     log.push(request.method);
     globalThis.fetch = (async (url: string, init: RequestInit) => {
       if (url !== REDIS_URL) throw new Error(`unexpected request to ${url}`);
-      const [cmd, key, field, value] = JSON.parse(String(init.body)) as string[];
-      const target = key === "notes" ? hash : scratchpad;
-      if (cmd === "HSET") target.set(field, value);
-      const result = cmd === "HGETALL" ? [...target].flat() : cmd === "HGET" ? (target.get(field) ?? null) : 1;
-      return Response.json({ result });
+      return Response.json({ result: redis.run((JSON.parse(String(init.body)) as unknown[]).map(String)) });
     }) as typeof fetch;
+    const { pathname } = new URL(request.url);
+    const handler = pathname === "/api/context-settings" ? contextSettings : /^\/(?:api\/)?context/.test(pathname) ? context : api;
     try {
-      return await api.fetch(request);
+      return await handler.fetch(request);
     } finally {
       globalThis.fetch = real;
     }
@@ -33,6 +76,7 @@ export function fakeServer(notes: Record<string, Entry> = {}) {
   let last: Promise<unknown> = Promise.resolve();
   return {
     log,
+    redis,
     get: (date: string): Entry | null => JSON.parse(hash.get(date) ?? "null"),
     dates: () => [...hash.keys()],
     scratchpad: (): Entry | null => JSON.parse(scratchpad.get("scratchpad") ?? "null"),

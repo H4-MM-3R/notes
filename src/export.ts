@@ -1,4 +1,4 @@
-import { parseNote, type NoteBlock } from "./blocks";
+import { parseNote, type NoteBlock } from "./blocks.js"; // the extension lets the server use this file too
 
 export interface ExportNote {
   date: string;

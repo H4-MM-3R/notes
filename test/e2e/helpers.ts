@@ -5,7 +5,7 @@ import { fakeServer, TOKEN } from "../fakes";
 export { expect, test } from "@playwright/test";
 
 /** Friday 25 December 2026, 01:00 in Kolkata, which is still the 24th in UTC. */
-const NOW = "2026-12-25T01:00:00+05:30";
+export const NOW = "2026-12-25T01:00:00+05:30";
 export const TODAY = "2026-12-25";
 
 export type Notes = Record<string, string>;

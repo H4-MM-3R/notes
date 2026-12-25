@@ -9,8 +9,9 @@
     "noEmit": true,
     "skipLibCheck": true,
     "isolatedModules": true,
+    "resolveJsonModule": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["src", "api", "test", "playwright.config.ts"]
+  "include": ["src", "api", "server", "test", "playwright.config.ts"]
 }

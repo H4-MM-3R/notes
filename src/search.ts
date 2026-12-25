@@ -1,4 +1,4 @@
-import type { NoteBlock, Range } from "./blocks";
+import { isAuxiliary, type NoteBlock, type Range } from "./blocks";
 
 interface Query {
   /** Lowercase; every term has to occur in the block. */
@@ -38,7 +38,7 @@ export const inRange = (date: string, from: string, to: string): boolean =>
 export function matches(block: NoteBlock, f: Filter): boolean {
   if (!inRange(block.date, f.from, f.to)) return false;
   // Asking for a tag means asking for what it labels, not for the label.
-  if (block.tagOnly && (f.tags.length || f.tagPrefixes.length)) return false;
+  if (isAuxiliary(block) && (f.tags.length || f.tagPrefixes.length)) return false;
   if (f.tags.length) {
     const has = (t: string) => block.tags.includes(t);
     if (!(f.tagMode === "all" ? f.tags.every(has) : f.tags.some(has))) return false;

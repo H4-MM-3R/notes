@@ -11,7 +11,7 @@ export interface NoteBlock {
   index: number;
   /** Index of the enclosing list item or quote. */
   parent: number | null;
-  type: "paragraph" | "heading" | "item" | "quote" | "code" | "table" | "other";
+  type: "paragraph" | "heading" | "item" | "quote" | "code" | "table" | "definition" | "other";
   /** Rendered plain text of the block itself, without nested blocks. */
   text: string;
   /** Tags written in the block itself. */
@@ -273,8 +273,7 @@ export function parseNote(markdown: string, date = ""): ParsedNote {
           break;
         }
         default:
-          // A link definition isn't content, so it doesn't take the section's tags.
-          addBlock(t, "other", parent, line, lineCount, t.type === "def" ? null : section, [{ token: t, text: t.raw.trimEnd() }]);
+          add(t.type === "def" ? "definition" : "other", [{ token: t, text: t.raw.trimEnd() }]);
       }
       line += newlines(t.raw);
     }
@@ -286,6 +285,9 @@ export function parseNote(markdown: string, date = ""): ParsedNote {
 }
 
 const isBlank = (b: NoteBlock): boolean => b.haystack.trim() === "";
+
+/** A tag line or link definition serves other blocks; a tag's results don't include it. */
+export const isAuxiliary = (b: NoteBlock): boolean => b.tagOnly || b.type === "definition";
 
 /** Blocks worth indexing; indexes still refer to positions in parseNote().blocks. */
 export const extractBlocks = (markdown: string, date: string): NoteBlock[] =>

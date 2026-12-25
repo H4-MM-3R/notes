@@ -254,6 +254,12 @@ dialog label { display: inline-flex; align-items: center; gap: 6px; font-size: 0
 .choices .day { flex: 0 0 6.5em; }
 .choices .snippet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 
+.context-settings { display: grid; gap: 14px; overflow-y: auto; }
+.context-dialog .hint { margin: 2px 0 0; }
+.context-settings label:has([type="checkbox"]) { font-size: 0.9rem; color: var(--text); }
+.context-settings [type="password"] { flex: 1; min-width: 180px; }
+.context-settings code { overflow-wrap: anywhere; font-family: var(--mono); font-size: 0.85rem; }
+
 /* ---------- calendar ---------- */
 
 .calendar { width: 290px; padding: 14px; }

@@ -1,6 +1,7 @@
 import type { NoteBlock } from "./blocks";
 import { Calendar } from "./calendar";
 import { buildExport } from "./export";
+import { ContextDialog } from "./contextDialog";
 import { ExportDialog, lastDays, wholeNotes } from "./exportDialog";
 import { initNotes, noteDates, onChange, reload } from "./notes";
 import { copyWithFeedback, type SaveStatus } from "./noteView";
@@ -68,7 +69,8 @@ const scratchpad = new Scratchpad(scratchpadBtn, {
   },
   noteDates,
 });
-document.body.append(search.el, exportDialog.el, scratchpad.el);
+const contextDialog = new ContextDialog();
+document.body.append(search.el, exportDialog.el, contextDialog.el, scratchpad.el);
 $("calendar-btn").after(calendar.el);
 $<HTMLButtonElement>("calendar-btn").popoverTargetElement = calendar.el;
 
@@ -158,6 +160,11 @@ $("export-btn").addEventListener("click", () => {
   menu.hidePopover();
   timeline.flush();
   exportDialog.show();
+});
+
+$("context-btn").addEventListener("click", () => {
+  menu.hidePopover();
+  contextDialog.show();
 });
 
 // Copy the last AGENT_DAYS days of notes as one compact block to paste into Claude.
