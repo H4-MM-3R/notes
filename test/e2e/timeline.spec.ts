@@ -261,6 +261,28 @@ test("shortcuts", async ({ page }) => {
   await expect(editorOf(page, TODAY)).toBeFocused();
 });
 
+test("typing or pasting [text](address) makes a link", async ({ page }) => {
+  await open(page);
+  const links = editorOf(page, TODAY).locator("a");
+  await page.keyboard.type("see [the docs](https://a.b/x_(y)) now");
+  await expect(links).toHaveText(["the docs"]);
+  await expect(links).toHaveAttribute("href", "https://a.b/x_(y)");
+  await expect.poll(() => storedText(page, TODAY)).toMatch(/^see \[the docs\]\(.*\) now$/);
+  await page.keyboard.press("Escape");
+  await expect(note(page, TODAY).locator("a")).toHaveText("the docs");
+  await expect(note(page, TODAY).locator("a")).toHaveAttribute("href", "https://a.b/x_(y)");
+
+  await note(page, TODAY).getByRole("button", { name: "Continue writing" }).click();
+  await page.keyboard.press("Enter");
+  await page.evaluate(() => navigator.clipboard.writeText("a [one](https://a.b/1) and [two](example.com/2) end"));
+  await page.keyboard.press("Control+v");
+  await expect(links).toHaveText(["the docs", "one", "two"]);
+  await expect(links.nth(2)).toHaveAttribute("href", "https://example.com/2");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("[bad](javascript:alert) ![img](https://a.b/p.png) `[code](https://a.b)`");
+  await expect(links.filter({ hasText: /^(bad|img|code)$/ })).toHaveCount(0);
+});
+
 test("note text is never run as HTML", async ({ page }) => {
   await open(page, { "2026-12-22": "<img src=x onerror=\"document.title='pwned'\"> [x](javascript:alert(1))\n\n<script>document.title='pwned'</script>" });
   await expect(note(page, "2026-12-22")).toContainText("onerror");

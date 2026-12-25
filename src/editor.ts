@@ -1,8 +1,8 @@
-import { Editor, Extension, type AnyExtension } from "@tiptap/core";
+import { Editor, Extension, InputRule, PasteRule, type AnyExtension } from "@tiptap/core";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Markdown, MarkdownManager } from "@tiptap/markdown";
 import { NodeRange, type Node } from "@tiptap/pm/model";
-import { Plugin, Selection } from "@tiptap/pm/state";
+import { Plugin, Selection, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import StarterKit from "@tiptap/starter-kit";
 import { findTags, parseNote } from "./blocks";
@@ -74,6 +74,31 @@ export function survivesRichEditor(md: string): boolean {
   }
 }
 
+// [text](address), where the address may contain pairs of parentheses. Not ![image](…).
+const MARKDOWN_LINK = String.raw`(?<!!)\[([^\[\]]+)\]\(((?:[^\s()]|\([^\s()]*\))+)\)`;
+
+/** The address to link to: "example.com" gets a scheme, anything unsafe or unclear gives null. */
+function linkTarget(address: string): string | null {
+  if (/^(?:https?:\/\/|mailto:|tel:)/i.test(address)) return address;
+  return /^[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+(?:[/?#:].*)?$/u.test(address) ? `https://${address}` : null;
+}
+
+/** Turns [text](address) into a link when it is typed or pasted. The Link extension can't. */
+const MarkdownLinks = Extension.create({
+  name: "markdownLinks",
+  priority: 1001, // before Link, which would link the bare address in it
+  addInputRules: () => [new InputRule({ find: new RegExp(`${MARKDOWN_LINK}$`), handler: toLink })],
+  addPasteRules: () => [new PasteRule({ find: new RegExp(MARKDOWN_LINK, "g"), handler: toLink })],
+});
+
+function toLink({ state, range, match }: { state: EditorState; range: { from: number; to: number }; match: RegExpMatchArray }): void | null {
+  const href = linkTarget(match[2]);
+  if (!href) return null;
+  const link = state.schema.marks.link;
+  const marks = link.create({ href }).addToSet(state.doc.resolve(range.from).marks());
+  state.tr.replaceWith(range.from, range.to, state.schema.text(match[1], marks)).removeStoredMark(link); // what follows is plain again
+}
+
 /**
  * The positions to delete to take out a selection: whole blocks when it covers their text,
  * so that removing a paragraph or list item doesn't leave an empty one.
@@ -128,7 +153,7 @@ export const createEditor = (c: EditorConfig): NoteEditor =>
 function richEditor({ parent, text, label, placeholder, onUpdate, extensions = [] }: EditorConfig): NoteEditor {
   const editor = new Editor({
     element: parent,
-    extensions: [starterKit, Markdown, TagColours, Placeholder.configure({ placeholder }), ...extensions],
+    extensions: [starterKit, Markdown, MarkdownLinks, TagColours, Placeholder.configure({ placeholder }), ...extensions],
     editorProps: { attributes: { "aria-label": label, role: "textbox", "aria-multiline": "true" } },
     content: text,
     contentType: "markdown",
