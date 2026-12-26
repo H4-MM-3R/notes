@@ -280,7 +280,7 @@ describe("context", () => {
       { date: "2026-12-25", content: "Investigate Git worktrees. #learning", tags: ["learning"], truncated: false },
       { date: "2026-11-26", content: "Build a DNS resolver. #project", tags: ["project"], truncated: false },
     ]);
-    expect(r).toMatchObject({ topics: ["learning", "project"], scratchpad: null, metadata: { schemaVersion: 1, noteCount: 2, blockCount: 2, truncated: false, timezone: "Asia/Kolkata", scope: { from: "2026-11-26", to: "2026-12-25", days: 30 } } });
+    expect(r).toMatchObject({ topics: ["learning", "project"], scratchpad: null, metadata: { schemaVersion: 2, noteCount: 2, blockCount: 2, truncated: false, timezone: "Asia/Kolkata", scope: { from: "2026-11-26", to: "2026-12-25", days: 30 } } });
     const md = await (await get("/context?format=markdown", c)).text();
     expect(md).toContain("## Daily Notes\n\n### 2026-12-25\n\nInvestigate Git worktrees. #learning\n\n### 2026-11-26\n\nBuild a DNS resolver. #project\n\n## Topics\n\n- learning\n- project\n\n## End of Context\n");
     const html = await (await get("/context", c)).text();
@@ -347,6 +347,55 @@ describe("context", () => {
     const md = await (await get("/context?format=markdown", c)).text();
     expect(md).toContain("## Scratchpad\n\nThe following information consists of temporary, unprocessed thoughts and references.\n\nidea\n");
     expect(md).not.toContain("CANARY");
+  });
+  it("lists open tasks of every date, as an index, without private ones", async () => {
+    server.set("2026-12-24", { updatedAt: T(1), text: "#learning\n\n- [ ] Understand TCP Cubic.\n  more\n  - [ ] child #x\n  - [x] finished\n- [X] done\n\n```\n- [ ] example\n```" });
+    server.set("2020-02-03", { updatedAt: T(1), text: "- [ ] Read the Dynamo paper. #reading\n- [ ] CANARY #private\n\n#private\n\n1. [ ] CANARY\n\n#open\n\n> 2. [ ] quoted" });
+    server.set("2019-01-01", { updatedAt: T(1), text: "- [ ] CANARY #private" });
+    server.redis.hash("notes-scratchpad").set("scratchpad", JSON.stringify({ text: "- [ ] CANARY", updatedAt: 1 }));
+    const r = await context("", c);
+    expect(r.todos).toEqual([
+      { date: "2026-12-24", content: "- [ ] Understand TCP Cubic.\n  more", tags: ["learning"], partOf: null },
+      { date: "2026-12-24", content: "- [ ] child #x", tags: ["learning", "x"], partOf: "Understand TCP Cubic." },
+      { date: "2020-02-03", content: "- [ ] Read the Dynamo paper. #reading", tags: ["reading"], partOf: null },
+      { date: "2020-02-03", content: "- [ ] quoted", tags: ["open"], partOf: null },
+    ]);
+    expect(r.metadata).toMatchObject({ noteCount: 1, todoCount: 4, omittedTodos: 0, truncated: false });
+    const md = await (await get("/context?format=markdown", c)).text();
+    expect(md).toContain("- [ ] Read the Dynamo paper. #reading\n  Source date: 2020-02-03\n  Tags: reading\n");
+    expect(md).toContain("A task that is also in a note above is the same task, not another one.");
+    const html = await (await get("/context", c)).text();
+    expect(html).toContain("<li><p>[x] finished</p></li>");
+    for (const text of [JSON.stringify(r), md, html]) expect(text).not.toMatch(/CANARY|2019-01-01/);
+    expect((await context("tag=reading", c)).todos.map((t: { date: string }) => t.date)).toEqual(["2020-02-03"]);
+    for (const q of ["from=2026-12-24&to=2026-12-24", "updated_since=2026-12-01T00:00:00Z"]) expect((await context(q, c)).todos).toBeNull();
+  });
+  it("changes its revision with old open tasks, but not with private ones", async () => {
+    const revision = async () => (await context("", c)).metadata.revision;
+    let last = await revision();
+    const after = async (text: string, changed: boolean) => {
+      server.set("2020-01-01", { text, updatedAt: T(1) });
+      const now = await revision();
+      expect([text, now !== last]).toEqual([text, changed]);
+      last = now;
+    };
+    await after("- [ ] a", true);
+    await after("- [ ] a\n- [ ] b #private", false);
+    await after("- [ ] a\n- [x] b #private", false);
+    await after("- [ ] a, edited", true);
+    await after("- [x] a, edited", true);
+    await after("- [ ] a, edited", true);
+    await after("- [ ] a, edited #private", true);
+    await after("- [ ] a, edited", true);
+    await after("", true);
+  });
+  it("keeps the task list to its share of the page and says what is missing", async () => {
+    server.set("2020-01-01", { text: Array.from({ length: 2000 }, (_, i) => `- [ ] task ${i} ${"word ".repeat(10)}`).join("\n"), updatedAt: T(1) });
+    server.set("2026-12-25", { text: "today", updatedAt: T(1) });
+    const { metadata, notes, todos } = await context("", c);
+    expect(notes).toHaveLength(1);
+    expect(metadata).toMatchObject({ truncated: true, omittedNotes: 0, omittedTodos: 2000 - todos.length });
+    expect(todos.length).toBeGreaterThan(100);
   });
   it("cuts at block boundaries and says what is missing", async () => {
     const block = (i: number) => `\`\`\`\n${i} ${"पाठ😀".repeat(300)}\n\`\`\``;

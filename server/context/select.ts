@@ -1,17 +1,19 @@
 // Turns a request's filters and the stored notes into one context, whatever format it is
 // shown in later.
 import { createHash } from "node:crypto";
-import { parseNote } from "../../src/blocks.js";
+import { parseNote, type NoteBlock } from "../../src/blocks.js";
 import { addDays, isDateKey } from "../../src/dates.js";
 import { excerpt } from "../../src/export.js";
 import { NOTES_HASH, parseEntry, redis, SCRATCHPAD, SCRATCHPAD_HASH, type StoredEntry } from "../redis.js";
 import { isContent, shareable, type Shareable } from "./privacy.js";
 import type { ContextSettings } from "./settings.js";
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 export const MAX_DAYS = 365;
 /** UTF-8 bytes of note text in one response. */
 export const MAX_BYTES = 240 * 1024;
+/** Of these, up to this much for the list of open tasks. */
+const MAX_TODO_BYTES = 40 * 1024;
 const MAX_TAGS = 10;
 
 export type Format = "html" | "markdown" | "json";
@@ -92,6 +94,16 @@ export interface ContextNote {
   truncated: boolean;
 }
 
+/** An unchecked task somewhere in the notes: a reference to it, not another task. */
+export interface ContextTodo {
+  date: string;
+  /** "- [ ] text", as written. */
+  content: string;
+  tags: string[];
+  /** Text of the list item it is nested in. */
+  partOf: string | null;
+}
+
 export interface Context {
   metadata: {
     schemaVersion: number;
@@ -105,10 +117,40 @@ export interface Context {
     truncated: boolean;
     /** Notes left out completely because of the size limit. */
     omittedNotes: number;
+    /** Open tasks in the list below, and how many more didn't fit. */
+    todoCount: number;
+    omittedTodos: number;
   };
   notes: ContextNote[];
   topics: string[];
+  /** Null for requests about certain days or changes, where it would only be noise. */
+  todos: ContextTodo[] | null;
   scratchpad: { content: string; truncated: boolean } | null;
+}
+
+/** Lines of a task without the quote marks and indentation of what it is nested in. */
+function taskSource(markdown: string, b: NoteBlock): string {
+  const [first, ...rest] = markdown.slice(b.startOffset, b.endOffset).split("\n").map((l) => l.replace(/^[\s>]+/, "").trimEnd());
+  const text = first.replace(/^(?:(?:[-*+]|\d+[.)])\s+(?:\[[xX]\]\s+)?)*?(?:[-*+]|\d+[.)])\s+\[ \]\s+/, "");
+  return [`- [ ] ${text}`, ...rest.filter(Boolean).map((l) => `  ${l}`)].join("\n");
+}
+
+/** Open tasks of all notes, however old, newest note first. Private text is removed first. */
+async function readTodos(f: Filters): Promise<ContextTodo[]> {
+  const flat = (await redis(["HGETALL", NOTES_HASH])) as string[];
+  const found: ContextTodo[] = [];
+  for (let i = 0; i < flat.length; i += 2) {
+    // Most notes have no open task, so don't parse them.
+    if (!isDateKey(flat[i]) || !flat[i + 1].includes("[ ]")) continue;
+    const markdown = shareable(parseEntry(flat[i + 1])?.text ?? "").markdown;
+    const all = parseNote(markdown).blocks;
+    for (const b of all) {
+      if (b.checked !== false || !isContent(b) || (f.tags.length && !b.tags.some((t) => f.tags.includes(t)))) continue;
+      const parent = b.parent === null ? "" : all[b.parent].text.split("\n")[0].trim();
+      found.push({ date: flat[i], content: taskSource(markdown, b), tags: [...b.tags].sort(), partOf: parent || null });
+    }
+  }
+  return found.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 }
 
 async function readNotes(f: Filters): Promise<[string, StoredEntry][]> {
@@ -177,7 +219,12 @@ export async function buildContext(f: Filters, settings: ContextSettings, now = 
     if (shared) pad = { ...shared, at: sharedAt(entry) };
   }
 
-  let room = MAX_BYTES;
+  // Rolling reviews get the open tasks of every date; questions about certain days don't.
+  const allTodos = f.days !== null ? await readTodos(f) : null;
+  let todoRoom = MAX_TODO_BYTES;
+  const todos = allTodos?.filter((t) => (todoRoom -= bytes(JSON.stringify(t))) >= 0) ?? null;
+
+  let room = MAX_BYTES - (MAX_TODO_BYTES - Math.max(0, todoRoom));
   let truncated = false;
   const fit = (markdown: string): { content: string; truncated: boolean } => {
     const content = bytes(markdown) <= room ? markdown : beginning(markdown, room);
@@ -198,7 +245,7 @@ export async function buildContext(f: Filters, settings: ContextSettings, now = 
 
   // Over everything eligible, also what didn't fit, so a change there is noticed too.
   const revision = createHash("sha256")
-    .update(JSON.stringify([SCHEMA_VERSION, eligible.map((n) => [n.date, n.markdown]), pad?.markdown ?? null]))
+    .update(JSON.stringify([SCHEMA_VERSION, eligible.map((n) => [n.date, n.markdown]), pad?.markdown ?? null, allTodos]))
     .digest("hex");
   const latest = Math.min(8.64e15, Math.max(0, ...eligible.map((n) => n.at), pad?.at ?? 0)); // devices set these
   return {
@@ -211,11 +258,14 @@ export async function buildContext(f: Filters, settings: ContextSettings, now = 
       scope: { from: f.from, to: f.to, days: f.days, updatedSince: f.updatedSince, tags: f.tags },
       noteCount: notes.length,
       blockCount: notes.reduce((n, x) => n + parseNote(x.content).blocks.filter(isContent).length, 0),
-      truncated,
+      truncated: truncated || todos?.length !== allTodos?.length,
       omittedNotes: eligible.length - notes.length,
+      todoCount: todos?.length ?? 0,
+      omittedTodos: (allTodos?.length ?? 0) - (todos?.length ?? 0),
     },
     notes,
     topics: [...new Set(notes.flatMap((n) => n.tags))].sort(),
+    todos,
     scratchpad,
   };
 }

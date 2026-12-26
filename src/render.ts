@@ -4,12 +4,13 @@ import type { Token, Tokens } from "marked";
 import { inlineRun, parseNote, type NoteBlock, type ParsedNote, type Range } from "./blocks";
 import { h } from "./dom";
 import { findHits } from "./search";
+import { taskBox } from "./tasks";
 
 const SAFE_URL = /^(?:https?:|mailto:|tel:)/i;
 
-export const topicHash = (tags: string[]): string => `#topics/${tags.map(encodeURIComponent).join(",")}`;
+export const topicHash = (tags: string[], view = "topics"): string => (tags.length ? `#${view}/${tags.map(encodeURIComponent).join(",")}` : `#${view}`);
 
-const tagLink = (tag: string, label: Node | string): HTMLElement =>
+export const tagLink = (tag: string, label: Node | string): HTMLElement =>
   h("a", { className: "tag", href: topicHash([tag]) }, label);
 
 const safeLink = (href: string): HTMLElement =>
@@ -107,12 +108,10 @@ function renderBlocks(parent: Node, tokens: Token[], note: ParsedNote): void {
     let el: HTMLElement;
     switch (t.type) {
       case "space":
+      case "checkbox": // drawn with its list item
         continue;
       case "hr":
         el = h("hr");
-        break;
-      case "checkbox":
-        el = h("input", { type: "checkbox", checked: (t as Tokens.Checkbox).checked, disabled: true });
         break;
       case "heading":
         // The page already uses h1–h3, so expose note headings one step below them.
@@ -129,8 +128,12 @@ function renderBlocks(parent: Node, tokens: Token[], note: ParsedNote): void {
         const list = t as Tokens.List;
         el = list.ordered ? h("ol", { start: Number(list.start) || 1 }) : h("ul");
         for (const item of list.items) {
-          const li = h("li", { className: item.task ? "task" : "" });
-          li.dataset.block = String(note.owner.get(item));
+          const block = note.blocks[note.owner.get(item)!];
+          const li = h("li", { data: { block: String(block.index) } });
+          if (block.checked !== null) {
+            li.className = block.checked ? "task done" : "task";
+            li.append(taskBox(block, note.blocks));
+          }
           renderBlocks(li, item.tokens, note);
           el.append(li);
         }
@@ -153,8 +156,9 @@ function renderBlocks(parent: Node, tokens: Token[], note: ParsedNote): void {
   }
 }
 
-export function renderNote(markdown: string): DocumentFragment {
-  const note = parseNote(markdown);
+/** With the date of the note it is from, its tasks can be checked. */
+export function renderNote(markdown: string, date = ""): DocumentFragment {
+  const note = parseNote(markdown, date);
   const out = document.createDocumentFragment();
   let before: Token | null = null;
   let gap = "";

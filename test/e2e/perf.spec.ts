@@ -17,7 +17,10 @@ function dataset(): { notes: Notes; blocks: number } {
     const lines = count % 500 === 499 ? 400 : 1 + rnd(6); // now and then a very long document
     const text = Array.from({ length: lines }, () => {
       const line = Array.from({ length: 5 + rnd(12) }, () => words[rnd(words.length)]).join(" ");
-      return `- ${line} [link](https://example.com/${rnd(1e6)}) #${tags[rnd(7)]} #${tags[rnd(7)]}`;
+      // Every fifth one is a task, sometimes nested or done, sometimes with repeated text.
+      const task = rnd(5) === 0 ? `[${rnd(3) ? "x" : " "}] ` : "";
+      if (task && rnd(4) === 0) return `- ${task}Read documentation. #${tags[rnd(7)]}\n  - [ ] nested`;
+      return `- ${task}${line} [link](https://example.com/${rnd(1e6)}) #${tags[rnd(7)]} #${tags[rnd(7)]}`;
     });
     notes[date] = text.join("\n");
     blocks += lines;
@@ -109,6 +112,10 @@ test("stays responsive with ten years of notes", async ({ page }) => {
   });
   await time("open the topics view", 500, 1, () => document.querySelector<HTMLElement>('[data-view="topics"]')!.click());
   await time("filter topics by one tag", 500, 1, () => document.querySelectorAll<HTMLElement>(".chip")[1].click());
+  await time("open the todos view", 500, 1, () => document.querySelector<HTMLElement>('[data-view="todos"]')!.click());
+  report["open tasks"] = (await page.locator(".todos-head .muted").textContent())!;
+  await time("check a task in todos", 500, 10, () => document.querySelector<HTMLElement>(".todos [data-list=open] input")!.click());
+  await time("filter todos by a tag", 500, 1, () => document.querySelectorAll<HTMLElement>(".todos .chip")[1].click());
   await page.keyboard.press("Control+k");
   await time("search (excluding the 80 ms typing pause)", 300, 6, (i) => {
     const input = document.querySelector<HTMLInputElement>("dialog input")!;

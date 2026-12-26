@@ -64,7 +64,7 @@ export class NoteView {
       h("span", { className: "day" }, dayNumber(date)),
       h("span", { className: "weekday" }, shortWeekday(date)),
     );
-    this.el = h("article", { className: "note", data: { date } },
+    this.el = h("article", { className: "note", data: { date, tasks: "" } },
       this.title,
       h("div", { className: "note-content" },
         h("div", { className: "note-actions" }, copy, this.toggle),
@@ -114,7 +114,7 @@ export class NoteView {
       if (e.target === this.body) this.editor.focus("end");
       return;
     }
-    if ((e.target as Element).closest("a, input, button")) return;
+    if ((e.target as Element).closest("a, label, button")) return;
     if (getSelection()?.isCollapsed === false) return; // selecting text to copy it
     this.edit({ x: e.clientX, y: e.clientY });
   }
@@ -122,7 +122,7 @@ export class NoteView {
   private showPreview(): void {
     const note = getNote(this.date);
     this.version = note?.updatedAt ?? null;
-    this.body.replaceChildren(renderNote(note?.text ?? ""));
+    this.body.replaceChildren(renderNote(note?.text ?? "", this.date));
     this.updateActions();
   }
 

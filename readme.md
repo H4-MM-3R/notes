@@ -9,6 +9,7 @@ Notes is a web notepad. It keeps one markdown note for each day and shows them a
 - **Months.** The current month is open. Select the name of a month to open or close it.
 - **Period.** Use the menu at the top of the timeline to show one week, one month, the last 30 days, or a range of dates. Weeks start on Monday.
 - **Topics.** Write a `#tag` in a line to give that line a topic. Write a `#tag` on a line of its own to give the topic to everything below it, until the next such line, a heading, a line of `---`, or the end of the day. The Topics view lists the text for each tag, with a link to the day.
+- **Todos.** Write `- [ ] something` in a note to make a task, and select its box when it is done. The Todos view lists the open tasks of all days, however old, and the completed ones below. `Add task` writes a task in today's note. Tasks also show in the timeline, topics and search, and you can check them there. They stay in the note where you wrote them, and can have tags like all other text.
 - **Scratchpad.** Press Ctrl/Cmd+Shift+. or select the sheet icon to open a place for text that has no day yet. It stays until you change it. Select text and `Move to daily note` to put it in a day, or copy it there and keep the original. `Clear scratchpad` can be undone. The scratchpad does not appear in the timeline, topics, search, or exports.
 - **Search.** Press Ctrl/Cmd+K. Every word must be in the same paragraph or list item. Use `"quotes"` for a phrase and `#tag` for a tag.
 - **Calendar.** Select a date to go to that day. A dot shows a day that has a note.
@@ -19,7 +20,7 @@ Notes is a web notepad. It keeps one markdown note for each day and shows them a
 
 Press Ctrl/Cmd+Enter outside a note, or select `Write today` in the `⋯` menu, to write in today's note.
 
-A note with a table, a task list, an image, or a footnote opens as plain markdown, because the rich editor cannot keep that formatting.
+A note with a table, a numbered task list, an image, or a footnote opens as plain markdown, because the rich editor cannot keep that formatting.
 
 ## Context for an assistant
 
@@ -56,6 +57,8 @@ A list item with only `#private` hides the items nested in it, not the items nex
 | `?updated_since=2026-12-24T12:00:00Z` | Notes of any date whose shared text changed after this time |
 | `?tag=learning&tag=dns` | Only text with one of these tags |
 | `?format=markdown` or `?format=json` | The same content as plain text or JSON |
+
+With `/context` and `?days=`, the page also lists the open tasks of all dates under `Outstanding Todos`, however old they are. This list is an index: the tasks are the same ones as in the notes. `tag` applies to it too. It has up to 40 KB.
 
 An unknown or incorrect filter gives an error. A response has up to 240 KB of note text. If there is more, the page says so and leaves out the oldest notes.
 

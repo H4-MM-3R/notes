@@ -171,8 +171,8 @@ describe("export", () => {
 });
 
 describe("rich editor safety check", () => {
-  it.each(["a\n\n- b\n  - c", "# h\n\n> q\n\n```js\nx\n```", "**b** _i_ ~~s~~ `c` <u>u</u> [l](https://a.b)", "1. a\n2. b #t", "* star\n* list", "a &lt; b", "one  \ntwo", ""])(
+  it.each(["a\n\n- b\n  - c", "# h\n\n> q\n\n```js\nx\n```", "**b** _i_ ~~s~~ `c` <u>u</u> [l](https://a.b)", "1. a\n2. b #t", "* star\n* list", "a &lt; b", "one  \ntwo", "", "- [ ] todo #a\n  - [x] done\n  - plain", "* [X] up", "> - [ ] q", "- a\n- [ ] b\n- c"])(
     "%j can be edited richly", (md) => expect(survivesRichEditor(md)).toBe(true));
-  it.each(["|a|b|\n|-|-|\n|1|2|", "- [ ] todo", "- [x] done", "![alt](http://a.b/c.png)", "text[^1]\n\n[^1]: note", "\\#not-a-tag"])(
+  it.each(["|a|b|\n|-|-|\n|1|2|", "1. [ ] numbered\n2. [x] tasks", "![alt](http://a.b/c.png)", "text[^1]\n\n[^1]: note", "\\#not-a-tag"])(
     "%j needs the plain editor", (md) => expect(survivesRichEditor(md)).toBe(false));
 });

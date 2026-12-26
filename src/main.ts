@@ -3,6 +3,7 @@ import { Calendar } from "./calendar";
 import { buildExport } from "./export";
 import { ContextDialog } from "./contextDialog";
 import { ExportDialog, lastDays, wholeNotes } from "./exportDialog";
+import { button, h } from "./dom";
 import { initNotes, noteDates, onChange, reload } from "./notes";
 import { copyWithFeedback, type SaveStatus } from "./noteView";
 import { SearchDialog, TopicsView } from "./results";
@@ -10,7 +11,9 @@ import { Scratchpad } from "./scratchpad/panel";
 import { inRange } from "./search";
 import { SCRATCHPAD } from "./storage";
 import { getToken, push, setToken, sync, type SyncResult, type SyncState } from "./sync";
+import { connectTasks } from "./tasks";
 import { Timeline } from "./timeline";
+import { TodosView } from "./todos";
 import "./style.css";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -56,6 +59,8 @@ const timeline = new Timeline({
 });
 const today = () => timeline.today;
 const topicsView = new TopicsView(today, openBlock);
+const todosView = new TodosView(today, openBlock);
+connectTasks({ flushNotes: () => timeline.flush(), onSaved: saved, onProblem: showProblem });
 const search = new SearchDialog(today, openBlock, () => exportDialog.show("results"));
 const exportDialog = new ExportDialog(today, () => search.current());
 const calendar = new Calendar(today, (date) => openDate(date));
@@ -74,20 +79,33 @@ document.body.append(search.el, exportDialog.el, contextDialog.el, scratchpad.el
 $("calendar-btn").after(calendar.el);
 $<HTMLButtonElement>("calendar-btn").popoverTargetElement = calendar.el;
 
-type ViewName = "timeline" | "topics";
+/** A line at the bottom of the screen, above everything including open windows. */
+const problem = h("div", { className: "problem", attrs: { popover: "manual", role: "alert" } });
+document.body.append(problem);
+
+function showProblem(text: string, retry?: () => void): void {
+  const act = (label: string, run?: () => void) => button(label, () => {
+    problem.hidePopover();
+    run?.();
+  }, "link");
+  problem.replaceChildren(text, ...(retry ? [act("Retry", retry)] : []), act("Dismiss"));
+  problem.showPopover();
+}
+
+type ViewName = "timeline" | "topics" | "todos";
 let current: ViewName | null = null;
 let currentHash = "";
 const scrollPositions = new Map<string, number>();
 history.scrollRestoration = "manual"; // done below, per view and filter
 
-/** Views live in the URL hash (#timeline/week, #topics/a,b) so Back returns to the same place. */
+/** Views live in the URL hash (#timeline/week, #topics/a,b, #todos/a) so Back returns to the same place. */
 function applyHash(): void {
   // Links from when the weekly view was separate.
   const weekly = /^#weekly(?:\/(.+))?$/.exec(location.hash);
   if (weekly) history.replaceState(null, "", weekly[1] ? `#timeline/week:${weekly[1]}` : "#timeline/week");
 
   const [name, arg = ""] = location.hash.slice(1).split("/");
-  const next: ViewName = name === "topics" ? name : "timeline";
+  const next: ViewName = name === "topics" || name === "todos" ? name : "timeline";
   if (current) scrollPositions.set(currentHash, window.scrollY);
   const switched = current !== next;
   const moved = currentHash !== location.hash;
@@ -100,10 +118,11 @@ function applyHash(): void {
     } else a.removeAttribute("aria-current");
   }
 
-  if (next === "topics") {
+  if (next !== "timeline") {
+    const view = next === "topics" ? topicsView : todosView;
     timeline.leave();
-    topicsView.show(arg ? arg.split(",").map(safeDecode) : []);
-    page.replaceChildren(topicsView.el);
+    view.show(arg ? arg.split(",").map(safeDecode) : []);
+    page.replaceChildren(view.el);
   } else {
     if (switched) page.replaceChildren(timeline.el);
     timeline.setFilter(safeDecode(arg));
@@ -141,6 +160,7 @@ function openToday(): void {
 onChange((dates) => {
   timeline.refresh(dates);
   if (current === "topics") topicsView.render();
+  if (current === "todos") todosView.render();
   search.refresh();
   calendar.refresh();
 });
@@ -247,7 +267,8 @@ async function runSync(full = false): Promise<void> {
     reload(result.changed.filter((id) => id !== SCRATCHPAD));
     scratchpad.refresh();
     if (isFull) timeline.refresh([]); // conflicts may have been recorded
-    if (state !== "synced") break; // whatever wasn't pushed is found again by the next full sync
+    // Whatever wasn't pushed is found again by the next full sync, which may have been asked for already.
+    if (state !== "synced" && !fullSync) break;
     if (result.stale) fullSync = true;
   }
   syncing = false;

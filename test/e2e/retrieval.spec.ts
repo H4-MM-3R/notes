@@ -7,7 +7,7 @@ test("a tag in a note opens its topic, and an entry leads back to the block", as
   await open(page, SAMPLE);
   await note(page, "2026-12-22").getByRole("link", { name: "#learning" }).click();
   await expect(page).toHaveURL(/#topics\/learning$/);
-  await expect(page.locator(".topics .summary")).toContainText("2 matching blocks");
+  await expect(page.locator(".topics .summary")).toContainText("2 matching entries");
   await expect(page.locator(".entry .source")).toHaveText(["22 Dec", "5 Oct"]);
   await page.locator(".entry .source").nth(1).click(); // inside a collapsed month
   await expect(note(page, "2026-10-05").locator("[data-block]")).toBeInViewport();

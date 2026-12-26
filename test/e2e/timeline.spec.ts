@@ -6,7 +6,7 @@ const period = (page: Page) => page.getByRole("combobox", { name: "Period" });
 
 test("shows today and only days with notes, newest first", async ({ page }) => {
   await open(page, { ...SAMPLE, "2026-12-23": "", "2026-12-21": "  \n", "2026-12-20": "- " });
-  await expect(page.locator("#views a")).toHaveText(["Timeline", "Topics"]);
+  await expect(page.locator("#views a")).toHaveText(["Timeline", "Topics", "Todos"]);
   await expect(note(page, TODAY).getByRole("heading", { name: "Today, 25 December" })).toBeVisible();
   await expect(note(page, "2026-12-22").getByRole("heading", { name: "22 December, Tuesday" })).toHaveText("22Tue");
   expect(await visibleDates(page)).toEqual([TODAY, "2026-12-22", "2026-12-19", "2026-12-16"]);

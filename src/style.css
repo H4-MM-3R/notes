@@ -7,6 +7,7 @@
   --accent: #2563eb;
   --accent-soft: #dbeafe;
   --tag: #7c3aed;
+  --border-strong: #a8a29e;
   --hit: #fde68a;
   --error: #b91c1c;
   --width: 800px; /* including the side padding */
@@ -28,6 +29,7 @@
     --accent: #60a5fa;
     --accent-soft: #1e3a5f;
     --tag: #c084fc;
+    --border-strong: #78716c;
     --hit: #713f12;
     --error: #fca5a5;
   }
@@ -135,8 +137,8 @@ a { color: var(--accent); }
 .month h2 { margin: 0; font-size: inherit; line-height: inherit; }
 .month-toggle { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0; border: none; background: none; text-align: left; font-size: 11.5px; font-weight: 500; letter-spacing: 0.06em; color: var(--muted); }
 .month-toggle > :first-child { text-transform: uppercase; }
-.month-toggle::before { content: "▸"; width: 8px; font-size: 10px; }
-.month-toggle[aria-expanded="true"]::before { content: "▾"; }
+.month-toggle::before { content: "▸" / ""; width: 8px; font-size: 10px; }
+.month-toggle[aria-expanded="true"]::before { content: "▾" / ""; }
 .month-toggle:hover { color: var(--text); }
 .month-toggle .count { margin-left: auto; letter-spacing: 0; font-weight: 400; }
 .month-notes { padding-top: 4px; }
@@ -183,11 +185,19 @@ a { color: var(--accent); }
 .preview :is(ul, ol, blockquote, pre, hr) { margin: 0 0 8px; }
 .preview .table { margin-bottom: 8px; }
 .preview :is(ul, ol) { padding-left: 1.4em; }
-.preview li > :is(p, ul, ol) { margin: 0; }
+.preview :is(li, li > div) > :is(p, ul, ol) { margin: 0; } /* the editor wraps tasks in a div */
 .preview > :first-child, .preview .tiptap > :first-child { margin-top: 0; }
 .preview > :last-child, .preview .tiptap > :last-child, .preview blockquote > :last-child { margin-bottom: 0; }
-.preview li.task { list-style: none; }
-.preview li.task > input { float: left; margin: 0.45em 0.5em 0 -1.4em; }
+
+/* Tasks: the box stands where a bullet would, in previews and in the editor alike. */
+.preview li.task, .preview .tiptap ul[data-type="taskList"] > li { position: relative; list-style: none; }
+.preview li.task > .task-box, .preview .tiptap ul[data-type="taskList"] > li > label { position: absolute; left: -1.5em; }
+.task-box, .tiptap ul[data-type="taskList"] > li > label { display: flex; align-items: center; height: 24px; margin: 0 -4px; padding: 0 4px; cursor: pointer; }
+.task-box input, .tiptap li > label input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); cursor: inherit; }
+.preview li.task.done > p, .preview .tiptap li[data-checked="true"] > div > p, .entry-task.done .entry-text { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--border-strong); }
+/* A strike would cross out its tags too, unless they are boxes of their own. */
+:is(.done, [data-checked="true"]) .tag { display: inline-block; }
+
 .preview blockquote { padding-left: 12px; border-left: 3px solid var(--border); }
 .preview hr { border: none; border-top: 1px solid var(--border); }
 .preview code, .entry-text code { font-family: var(--mono); font-size: 0.9em; background: var(--border); padding: 1px 4px; border-radius: 4px; }
@@ -219,7 +229,7 @@ mark { background: var(--hit); color: inherit; border-radius: 2px; }
 .chip[aria-current] { color: var(--text); background: var(--accent-soft); }
 .chip[aria-current] small { color: inherit; }
 .topic h2 { margin: 20px 0 4px; font-size: 14px; font-weight: 600; }
-.topic h2 a { text-decoration: none; color: inherit; }
+.topic h2 a { text-decoration: none; color: var(--hit); }
 .topic h2 small { margin-left: 8px; font-weight: 400; font-size: 12px; color: var(--muted); }
 .topic .summary { margin: 0 0 6px; }
 .summary a { margin-left: 8px; }
@@ -231,6 +241,30 @@ mark { background: var(--hit); color: inherit; border-radius: 2px; }
 .entry-text pre { margin: 0; }
 .entry-text.folded { max-height: 8lh; overflow: hidden; mask-image: linear-gradient(#000 75%, transparent); }
 .context { color: var(--muted); font-size: 12px; }
+.entry-task { display: flex; gap: 8px; }
+.entry-task > :last-child { flex: 1; min-width: 0; }
+.quiet-select { padding: 4px 6px; border-color: transparent; background-color: var(--bg); color: var(--muted); font-size: 12px; }
+.topics-head { display: flex; align-items: start; gap: 8px; border-bottom: 1px solid var(--border); }
+.topics-head > :first-child { flex: 1; min-width: 0; }
+.topics-head .chips { border-bottom: none; }
+.muted { color: var(--muted); font-size: 13px; }
+
+/* ---------- todos ---------- */
+
+.todos-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.todos-head h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.todos-head .link { font-size: 12px; color: var(--muted); }
+.add-task { display: block; margin: 10px 0 4px; padding: 0; border: none; background: none; font-size: 13px; line-height: 28px; color: var(--muted); }
+.add-task:hover { color: var(--accent); }
+.add-form { margin: 10px 0 4px; }
+.add-form input { width: 100%; font-size: 15px; }
+.add-form .hint { margin: 4px 0 0; }
+.add-form .hint:empty { display: none; }
+.completed { margin-top: 16px; padding-top: 8px; border-top: 1px solid var(--border); }
+.completed h2 { margin: 0; font-size: inherit; line-height: inherit; }
+.completed .month-toggle > :first-child { text-transform: none; }
+
+.problem { inset: auto; bottom: 16px; left: 50%; translate: -50% 0; max-width: calc(100vw - 32px); margin: 0; padding: 8px 14px; border: 1px solid var(--error); border-radius: 6px; background: var(--panel); color: var(--text); font-size: 13px; }
 
 dialog {
   width: min(680px, calc(100vw - 24px));
@@ -296,13 +330,16 @@ dialog label { display: inline-flex; align-items: center; gap: 6px; font-size: 0
   .note .copy { position: absolute; top: 40px; left: calc(-1 * (var(--gutter) + var(--gap))); padding: 0; } /* under the date */
   .note-actions button:not(.copy), .continue { position: relative; }
   .note-actions button::after, .continue::after { content: ""; position: absolute; inset: -8px; } /* finger-sized */
+  .task-box, .tiptap ul[data-type="taskList"] > li > label { margin: 0 -10px; padding: 0 10px; }
 }
 
 @media (max-width: 600px) {
   :root { --side: 16px; --gutter: 36px; --gap: 12px; }
   #view { padding-top: 16px; }
   .toolbar-inner { gap: 8px; }
-  .actions > button { justify-content: center; min-width: 36px; height: 36px; }
+  .segmented { gap: 0; }
+  .segmented a { padding: 0 8px; }
+  .actions > button { justify-content: center; min-width: 34px; height: 36px; }
   .actions > button span { position: absolute; clip-path: inset(50%); } /* icon only, name kept for screen readers */
   .status { position: fixed; bottom: 10px; right: 12px; padding: 2px 8px; border-radius: 6px; background: var(--border); }
   .status:empty { display: none; }
@@ -310,7 +347,7 @@ dialog label { display: inline-flex; align-items: center; gap: 6px; font-size: 0
   .entry { grid-template-columns: 52px minmax(0, 1fr); column-gap: 12px; }
 }
 
-@media (max-width: 380px) {
+@media (max-width: 430px) {
   .toolbar h1 { position: absolute; clip-path: inset(50%); } /* still read by screen readers */
 }
 

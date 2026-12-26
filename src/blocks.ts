@@ -14,6 +14,8 @@ export interface NoteBlock {
   type: "paragraph" | "heading" | "item" | "quote" | "code" | "table" | "definition" | "other";
   /** Rendered plain text of the block itself, without nested blocks. */
   text: string;
+  /** For a task ("- [ ] text"): whether it is done. Null for everything else. */
+  checked: boolean | null;
   /** Tags written in the block itself. */
   inlineTags: string[];
   /** Tags of the section the block is in, see `section`. */
@@ -166,6 +168,7 @@ export function parseNote(markdown: string, date = ""): ParsedNote {
     lineCount: number,
     section: number | null,
     leaves: { token: object; inline?: Token[]; text?: string }[],
+    checked: boolean | null = null,
   ): number {
     const index = parsed.blocks.length;
     const run: InlineRun = { text: "", mask: "" };
@@ -186,7 +189,8 @@ export function parseNote(markdown: string, date = ""): ParsedNote {
     const inlineTags = [...new Set(tags.map((t) => t.tag))];
     let rest = run.text;
     for (const t of [...tags].reverse()) rest = rest.slice(0, t.start) + rest.slice(t.end);
-    const tagOnly = tags.length > 0 && rest.trim() === "";
+    // A task is something to do even if it only says "#groceries".
+    const tagOnly = tags.length > 0 && checked === null && rest.trim() === "";
     if (tagOnly) section = null; // a declaration replaces the section, it isn't part of it
     const inheritedTags = section === null ? [] : parsed.blocks[section].inlineTags;
     parsed.owner.set(token, index);
@@ -198,6 +202,7 @@ export function parseNote(markdown: string, date = ""): ParsedNote {
       parent,
       type,
       text: run.text,
+      checked,
       inlineTags,
       inheritedTags,
       tags: [...new Set([...inlineTags, ...inheritedTags])],
@@ -221,8 +226,10 @@ export function parseNote(markdown: string, date = ""): ParsedNote {
     // Blank lines after the text aren't part of the block. Without text it has no lines at
     // all: "- - a" opens the inner item on the outer item's line.
     const textLines = texts.length ? newlines(raw.trimEnd()) + 1 : 0;
+    const item = token as Partial<Tokens.ListItem>;
     const index = addBlock(token, type, parent, line, textLines, section,
-      texts.map((t) => ({ token: t, inline: (t as Tokens.Generic).tokens ?? [t] })));
+      texts.map((t) => ({ token: t, inline: (t as Tokens.Generic).tokens ?? [t] })),
+      type === "item" && item.task ? item.checked === true : null);
     // "- #learning" with a list below it labels that list.
     walk(children.slice(split), index, line + newlines(raw), parsed.blocks[index].tagOnly ? index : section);
   }
@@ -285,6 +292,9 @@ export function parseNote(markdown: string, date = ""): ParsedNote {
 }
 
 const isBlank = (b: NoteBlock): boolean => b.haystack.trim() === "";
+
+/** Stands for "no tag" where tags are chosen. Can't be typed as one. */
+export const UNTAGGED = "~untagged";
 
 /** A tag line or link definition serves other blocks; a tag's results don't include it. */
 export const isAuxiliary = (b: NoteBlock): boolean => b.tagOnly || b.type === "definition";

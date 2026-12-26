@@ -13,13 +13,14 @@ test("fits the screen in both themes, at the same width in both views", async ({
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     const widths = [];
-    for (const view of ["timeline", "topics"]) {
+    for (const view of ["timeline", "topics", "todos"]) {
       await page.locator(`[data-view="${view}"]`).click();
       expect(await overflow(page)).toBeLessThanOrEqual(0);
       const main = (await page.locator("#view").boundingBox())!;
       widths.push([main.x, main.width]);
     }
-    expect(widths[0]).toEqual(widths[1]);
+    expect(widths[1]).toEqual(widths[0]);
+    expect(widths[2]).toEqual(widths[0]);
     await page.locator("#search-btn").click();
     await page.keyboard.type("dns");
     await expect(page.locator("dialog mark").first()).toBeVisible();
@@ -64,6 +65,7 @@ const SHAPES: Record<string, string> = {
   "ends in code": "text\n\n```\ncode\nmore\n```",
   "loose list and quote": "1. a\n\n2. b\n\n> q\n>\n> r",
   "long code lines": `text\n\n\`\`\`\n${"wide ".repeat(60)}\nshort\n\`\`\``,
+  tasks: "text\n\n- [ ] one #tag\n  - [x] two [l](https://a.b)\n  - plain\n- [x] three #tag\n  soft\n\ntext",
   rule: "a\n\n---\n\n`code` **b** [l](https://a.b)",
 };
 for (const [name, text] of Object.entries(SHAPES)) {

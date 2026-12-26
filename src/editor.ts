@@ -1,19 +1,34 @@
 import { Editor, Extension, InputRule, PasteRule, type AnyExtension } from "@tiptap/core";
+import { TaskItem, TaskList } from "@tiptap/extension-list";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Markdown, MarkdownManager } from "@tiptap/markdown";
-import { NodeRange, type Node } from "@tiptap/pm/model";
-import { Plugin, Selection, type EditorState } from "@tiptap/pm/state";
+import { Marked, type marked } from "marked";
+import { Fragment, NodeRange, type Node } from "@tiptap/pm/model";
+import { Plugin, Selection, TextSelection, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import StarterKit from "@tiptap/starter-kit";
 import { findTags, parseNote } from "./blocks";
 import { h } from "./dom";
 
-const starterKit = StarterKit.configure({
-  link: { openOnClick: true, autolink: true, linkOnPaste: true },
-  // Adds an empty paragraph after a final list, heading or code block: a blank line on
-  // screen that the preview doesn't have, and blank lines in the saved note.
-  trailingNode: false,
+// TaskList looks through all of the remaining text at every block. Only let it when there is a task.
+const taskTokenizer = TaskList.config.markdownTokenizer!;
+const QuickTaskList = TaskList.extend({
+  markdownTokenizer: {
+    ...taskTokenizer,
+    tokenize: (src, tokens, lexer) => (/^\s*[-+*]\s+\[[ xX]\]\s/.test(src) ? taskTokenizer.tokenize(src, tokens, lexer) : undefined),
+  },
 });
+
+const base: AnyExtension[] = [
+  StarterKit.configure({
+    link: { openOnClick: true, autolink: true, linkOnPaste: true },
+    // Adds an empty paragraph after a final list, heading or code block: a blank line on
+    // screen that the preview doesn't have, and blank lines in the saved note.
+    trailingNode: false,
+  }),
+  QuickTaskList,
+  TaskItem.configure({ nested: true, a11y: { checkboxLabel: (item) => item.firstChild?.textContent || "Task" } }),
+];
 
 function tagDecorations(doc: Node): DecorationSet {
   const found: Decoration[] = [];
@@ -56,17 +71,20 @@ const TagColours = Extension.create({
 
 /** What a note says, ignoring markdown spelling differences such as "*" vs "-" bullets. */
 const signature = (md: string): string =>
-  JSON.stringify(parseNote(md).blocks.map((b) => [b.type, b.parent, b.haystack.trim(), b.tags]));
+  JSON.stringify(parseNote(md).blocks.map((b) => [b.type, b.parent, b.haystack.trim(), b.tags, b.checked]));
+
+/** Every editor adds its syntax to its parser. On the shared one that piles up and slows parsing. */
+const ownParser = () => new Marked() as unknown as typeof marked;
 
 let manager: MarkdownManager | undefined;
 
 /**
  * Whether the rich editor can load and save this markdown without losing anything. It has
- * no tables, task lists, images or footnotes, and would drop them on the first keystroke.
+ * no tables, numbered tasks, images or footnotes, and would drop them on the first keystroke.
  */
 export function survivesRichEditor(md: string): boolean {
-  if (/^\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\]\s/m.test(md)) return false; // task state isn't in the signature
-  manager ??= new MarkdownManager({ extensions: [starterKit] });
+  if (/^[\s>]*\d+[.)]\s+\[[ xX]\]\s/m.test(md)) return false; // they would lose their numbers
+  manager ??= new MarkdownManager({ extensions: base, marked: ownParser() });
   try {
     return signature(manager.serialize(manager.parse(md))) === signature(md);
   } catch {
@@ -98,6 +116,42 @@ function toLink({ state, range, match }: { state: EditorState; range: { from: nu
   const marks = link.create({ href }).addToSet(state.doc.resolve(range.from).marks());
   state.tr.replaceWith(range.from, range.to, state.schema.text(match[1], marks)).removeStoredMark(link); // what follows is plain again
 }
+
+/**
+ * Typing "[ ] " or "[x] " at the start of a list item turns that item into a task. TaskItem's
+ * own rule would put a task list inside the item instead.
+ */
+const TaskFromListItem = Extension.create({
+  name: "taskFromListItem",
+  priority: 1001,
+  addInputRules: () => [
+    new InputRule({
+      find: /^\[([ xX]?)\] $/,
+      handler({ state, range, match }) {
+        const { tr, schema } = state;
+        const $from = state.doc.resolve(range.from);
+        const item = $from.node(-1);
+        if (item?.type.name !== "listItem" || $from.index(-1) !== 0) return null;
+        const list = $from.node(-2);
+        const at = $from.index(-2);
+        tr.delete(range.from, range.to);
+        const content = tr.doc.resolve(range.from).node(-1).content;
+        const items = Array.from({ length: list.childCount }, (_, i) => list.child(i));
+        const task = schema.nodes.taskItem.create({ checked: match[1].toLowerCase() === "x" }, content);
+        const before = items.slice(0, at);
+        const parts = [
+          ...(before.length ? [list.copy(Fragment.from(before))] : []),
+          schema.nodes.taskList.create(null, task),
+          ...(at < items.length - 1 ? [list.copy(Fragment.from(items.slice(at + 1)))] : []),
+        ];
+        const start = $from.before(-2);
+        tr.replaceWith(start, start + tr.doc.nodeAt(start)!.nodeSize, parts);
+        // Into the task's first paragraph: past the list before it, then list, item, paragraph.
+        tr.setSelection(TextSelection.create(tr.doc, start + (before.length ? parts[0].nodeSize : 0) + 3));
+      },
+    }),
+  ],
+});
 
 /**
  * The positions to delete to take out a selection: whole blocks when it covers their text,
@@ -149,15 +203,44 @@ interface EditorConfig {
 export const createEditor = (c: EditorConfig): NoteEditor =>
   survivesRichEditor(c.text) ? richEditor(c) : plainEditor(c);
 
+/**
+ * Replace only the part of the document that differs, so the cursor and the undo history stay
+ * intact when a task elsewhere in the note is checked. False if that didn't work out.
+ */
+function replaceChanged(editor: Editor, md: string): boolean {
+  const old = editor.state.doc;
+  try {
+    const wanted = editor.schema.nodeFromJSON(editor.markdown!.parse(md));
+    wanted.check();
+    const start = old.content.findDiffStart(wanted.content);
+    if (start === null) return true;
+    let { a, b } = old.content.findDiffEnd(wanted.content)!;
+    const overlap = start - Math.min(a, b);
+    if (overlap > 0) [a, b] = [a + overlap, b + overlap];
+    const tr = editor.state.tr.replace(start, a, wanted.slice(start, b));
+    if (!tr.doc.eq(wanted)) return false;
+    editor.view.dispatch(tr.setMeta("addToHistory", false).setMeta("preventUpdate", true).setMeta("preventAutolink", true));
+    return true;
+  } catch {
+    return false; // an empty document, or a change that can't be expressed this way
+  }
+}
+
 /** Notes are stored as markdown but edited as rendered rich text. */
 function richEditor({ parent, text, label, placeholder, onUpdate, extensions = [] }: EditorConfig): NoteEditor {
   const editor = new Editor({
     element: parent,
-    extensions: [starterKit, Markdown, MarkdownLinks, TagColours, Placeholder.configure({ placeholder }), ...extensions],
+    extensions: [...base, Markdown.configure({ marked: ownParser() }), MarkdownLinks, TaskFromListItem, TagColours, Placeholder.configure({ placeholder }), ...extensions],
     editorProps: { attributes: { "aria-label": label, role: "textbox", "aria-multiline": "true" } },
     content: text,
     contentType: "markdown",
     onUpdate,
+    // If the note changed while the focus was elsewhere, the browser has no cursor here any
+    // more and typing would go nowhere.
+    onFocus: ({ editor }) =>
+      setTimeout(() => {
+        if (!editor.isDestroyed && editor.view.hasFocus() && !editor.view.dom.contains(getSelection()?.anchorNode ?? null)) editor.view.focus();
+      }),
   });
   // The editor respells some markdown. If the document is back to where it started, return
   // the original source so opening, typing and undoing never rewrites a note.
@@ -170,13 +253,15 @@ function richEditor({ parent, text, label, placeholder, onUpdate, extensions = [
       return current() === baseline ? source : editor.getMarkdown();
     },
     setText(md) {
-      const { from, to } = editor.state.selection;
-      editor
-        .chain()
-        .setMeta("addToHistory", false) // undo must not bring back a version sync replaced
-        .setContent(md, { contentType: "markdown", emitUpdate: false })
-        .setTextSelection({ from, to })
-        .run();
+      if (!replaceChanged(editor, md)) {
+        const { from, to } = editor.state.selection;
+        editor
+          .chain()
+          .setMeta("addToHistory", false) // undo must not bring back a version sync replaced
+          .setContent(md, { contentType: "markdown", emitUpdate: false })
+          .setTextSelection({ from, to })
+          .run();
+      }
       source = md;
       baseline = current();
     },
