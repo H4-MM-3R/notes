@@ -17,7 +17,7 @@ test("fits the screen in both themes, with the text in the same place in every v
       await page.locator(`[data-view="${view}"]`).click();
       expect(await overflow(page)).toBeLessThanOrEqual(0);
       // Where the text starts; the table of contents stands beside it.
-      widths.push((await page.locator({ timeline: ".note", topics: ".topic", todos: ".todos" }[view]!).first().boundingBox())!.x);
+      widths.push((await page.locator({ timeline: ".note", topics: ".section", todos: ".todos .add-task" }[view]!).first().boundingBox())!.x);
     }
     expect(widths[1]).toEqual(widths[0]);
     expect(widths[2]).toEqual(widths[0]);

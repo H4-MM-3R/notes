@@ -12,7 +12,7 @@ test("a note written on one device shows up on another, and updates topics", asy
   await wake(b.page);
   await expect(note(b.page, TODAY).locator(".note-body")).toHaveText("shared #topic");
   await b.page.locator('[data-view="topics"]').click();
-  await expect(b.page.locator(".topic > h2")).toHaveText(["Topic"]);
+  await expect(b.page.locator(".section-head > h2")).toHaveText(["Topic"]);
 });
 
 test("offline edits and deletions sync after reconnecting", async ({ browser }) => {

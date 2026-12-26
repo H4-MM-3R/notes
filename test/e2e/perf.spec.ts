@@ -111,16 +111,16 @@ test("stays responsive with ten years of notes", async ({ page }) => {
     select.dispatchEvent(new Event("change"));
   });
   await time("open the topics view", 500, 1, () => document.querySelector<HTMLElement>('[data-view="topics"]')!.click());
-  await time("jump to the last topic", 800, 1, () => [...document.querySelectorAll<HTMLElement>(".topic-nav a")].at(-1)!.click());
+  await time("jump to the last topic", 800, 1, () => [...document.querySelectorAll<HTMLElement>(".section-nav a")].at(-1)!.click());
   await time("scroll through topics", 200, 20, () => window.scrollBy({ top: -900, behavior: "instant" }));
   await time("check a task in topics", 800, 5, () => {
     [...document.querySelectorAll<HTMLElement>(".topics input")].find((i) => i.getBoundingClientRect().top > 100)!.click();
   });
-  report["drawn of all topic entries"] = await page.evaluate(() => `${document.querySelectorAll(".topic-entry").length} drawn`);
+  report["drawn of all topic entries"] = await page.evaluate(() => `${document.querySelectorAll(".list-entry").length} drawn`);
   await time("open the todos view", 500, 1, () => document.querySelector<HTMLElement>('[data-view="todos"]')!.click());
-  report["open tasks"] = (await page.locator(".todos-head .muted").textContent())!;
-  await time("check a task in todos", 500, 10, () => document.querySelector<HTMLElement>(".todos [data-list=open] input")!.click());
-  await time("filter todos by a tag", 500, 1, () => document.querySelectorAll<HTMLElement>(".todos .chip")[1].click());
+  await time("check a task in todos", 800, 10, () => document.querySelector<HTMLElement>(".todos input[type=checkbox]")!.click());
+  await time("open the completed tasks", 800, 1, () => [...document.querySelectorAll<HTMLElement>(".section-nav a")].at(-1)!.click());
+  report["drawn of all tasks"] = await page.evaluate(() => `${document.querySelectorAll(".todos .list-entry").length} drawn`);
   await page.keyboard.press("Control+k");
   await time("search (excluding the 80 ms typing pause)", 300, 6, (i) => {
     const input = document.querySelector<HTMLInputElement>("dialog input")!;

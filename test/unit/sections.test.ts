@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { extractBlocks, parseNote } from "../../src/blocks";
-import { groupByDate, hiddenRanges, nestEntries, topicLabel, topicLabels, type TopicNode } from "../../src/topicSections";
+import { groupByDate, groupTasks, hiddenRanges, mergeOrder, nestEntries, tagLabel, tagLabels, UNTAGGED, type EntryNode } from "../../src/sections";
 
 const tagged = (md: string, tag: string, date = "2026-12-12") => extractBlocks(md, date).filter((b) => !b.tagOnly && b.tags.includes(tag));
 
 describe("labels", () => {
   it("read like words", () => {
-    expect(["companies", "useful-links", "blogs_read", "hiring-related", "ölfarben", "日本語", "2026", "-x-"].map(topicLabel)).toEqual(
+    expect(["companies", "useful-links", "blogs_read", "hiring-related", "ölfarben", "日本語", "2026", "-x-"].map(tagLabel)).toEqual(
       ["Companies", "Useful links", "Blogs read", "Hiring related", "Ölfarben", "日本語", "2026", "X"]);
   });
   it("keep different tags apart when they read the same", () => {
-    expect([...topicLabels(["useful-links", "useful_links", "buy"])]).toEqual([
+    expect([...tagLabels(["useful-links", "useful_links", "buy"])]).toEqual([
       ["useful-links", "Useful links (useful-links)"], ["useful_links", "Useful links (useful_links)"], ["buy", "Buy"]]);
   });
 });
@@ -25,7 +25,7 @@ describe("dates", () => {
 
 describe("nesting", () => {
   const outline = (md: string, tag: string) => {
-    const show = (n: TopicNode): unknown => [n.block?.text ?? `(${n.context})`, ...n.children.map(show)];
+    const show = (n: EntryNode): unknown => [n.block?.text ?? `(${n.context})`, ...n.children.map(show)];
     return nestEntries(tagged(md, tag), extractBlocks(md, "2026-12-12")).map(show);
   };
   it("puts children under their parent, without repeating it", () => {
@@ -63,5 +63,40 @@ describe("hiding the topic's own tag", () => {
   });
   it("leaves what only looks like the tag", () => {
     expect(shown("`#buy` \\#buy https://a.b/#buy [#buy](https://a.b) x#buy #buy", "buy")).toBe("#buy #buy https://a.b/#buy #buy x#buy");
+  });
+});
+
+describe("task lists", () => {
+  const lists = (notes: Record<string, string>, order: string[]) => {
+    const all = Object.fromEntries(Object.entries(notes).map(([d, md]) => [d, extractBlocks(md, d)]));
+    const tasks = Object.values(all).flat().filter((b) => b.checked !== null);
+    const { open, done } = groupTasks(tasks, (d) => all[d], order);
+    const show = (l: typeof open) => l.map(({ key, tasks }) => [key, ...tasks.map((t) => t.text)]);
+    return { open: show(open), done: show(done), raw: open };
+  };
+  it("come from the tags, in the order of the topics, with the untagged last", () => {
+    expect(lists({
+      "2026-12-26": "- [ ] African Daisy #buy\n- [ ] Renew licence\n- [ ] Cubic #learning\n- [ ] real #general",
+      "2020-01-01": "#buy\n\n- [ ] Hydrangea\n- [x] done",
+    }, ["learning", "buy", "general"])).toMatchObject({
+      open: [["learning", "Cubic #learning"], ["buy", "African Daisy #buy", "Hydrangea"], ["general", "real #general"], [UNTAGGED, "Renew licence"]],
+      done: [["buy", "done"]],
+    });
+  });
+  it("show a task under each tag, but once when it is done", () => {
+    const { open, raw } = lists({ "2026-12-26": "- [ ] DNS #project #learning" }, ["learning", "project"]);
+    expect(open.map(([key]) => key)).toEqual(["learning", "project"]);
+    expect(raw[0].tasks[0]).toBe(raw[1].tasks[0]);
+    expect(lists({ "2026-12-26": "- [x] DNS #project #learning" }, ["learning", "project"])).toMatchObject({ open: [], done: [["learning", "DNS #project #learning"]] });
+  });
+  it("keep untagged steps with their task", () => {
+    expect(lists({ "2026-12-26": "- [ ] DNS #a #b\n  - [ ] step\n    - [ ] deeper\n  - [ ] own #c\n- plain #b\n  - [x] sub" }, ["a", "b", "c"])).toMatchObject({
+      open: [["a", "DNS #a #b", "step", "deeper"], ["b", "DNS #a #b", "step", "deeper"], ["c", "own #c"]], done: [["b", "sub"]],
+    });
+  });
+  it("don't move when others appear", () => {
+    expect(mergeOrder(["b", "a"], ["a", "new", "b", "last"])).toEqual(["b", "a", "new", "last"]);
+    expect(mergeOrder([], ["a", "b"])).toEqual(["a", "b"]);
+    expect(mergeOrder(["b"], ["a", "b"])).toEqual(["a", "b"]);
   });
 });

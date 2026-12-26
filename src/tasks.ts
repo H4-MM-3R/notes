@@ -73,11 +73,11 @@ export function setTaskDone(ref: TaskReference, done: boolean): boolean {
   return true;
 }
 
-/** Add an open task to a day's note. False if the text can't be a task or wasn't saved. */
-export function createTask(date: string, text: string): boolean {
+/** Add an open task to a day's note, with `tag` if it doesn't have it. False if the text can't be a task or wasn't saved. */
+export function createTask(date: string, text: string, tag: string | null): boolean {
   if (!host.flushNotes()) return false;
   const note = current(date);
-  const result = addTask(note?.text ?? "", text);
+  const result = addTask(note?.text ?? "", text, tag);
   return result !== null && store(date, result, note?.updatedAt ?? null);
 }
 
@@ -89,7 +89,7 @@ export function allTasks(): NoteBlock[] {
 // ---------- checkbox ----------
 
 /** `blocks` are all blocks of the note the task is in. Without a date it can't be changed. */
-export function taskBox(block: NoteBlock, blocks: NoteBlock[]): HTMLElement {
+export function taskBox(block: NoteBlock, blocks: NoteBlock[], onChanged?: (task: TaskReference, done: boolean) => void): HTMLElement {
   const input = h("input", {
     type: "checkbox",
     checked: block.checked === true,
@@ -101,7 +101,8 @@ export function taskBox(block: NoteBlock, blocks: NoteBlock[]): HTMLElement {
     const ref: TaskReference = { block, blocks, version: getNote(block.date)?.updatedAt ?? null };
     input.addEventListener("change", () => {
       const refocus = document.activeElement === input ? keepFocus(input) : null;
-      if (!setTaskDone(ref, input.checked)) input.checked = !input.checked;
+      if (setTaskDone(ref, input.checked)) onChanged?.(ref, input.checked);
+      else input.checked = !input.checked;
       refocus?.();
     });
   }
@@ -114,14 +115,15 @@ export function taskBox(block: NoteBlock, blocks: NoteBlock[]): HTMLElement {
  */
 function keepFocus(input: HTMLInputElement): () => void {
   const view = input.closest("[data-tasks]");
-  const name = input.closest<HTMLElement>("[data-list]")?.dataset.list;
+  const list = input.closest<HTMLElement>("[data-list]");
+  const name = list?.dataset.list;
   const inList = () => [...(view?.querySelectorAll<HTMLInputElement>("input[data-task]") ?? [])]
     .filter((i) => i.closest<HTMLElement>("[data-list]")?.dataset.list === name);
   const place = inList().indexOf(input);
   return () => {
     if (input.isConnected) return;
     const boxes = inList();
-    const target = boxes.find((i) => i.dataset.task === input.dataset.task) ?? boxes[Math.min(place, boxes.length - 1)] ?? view?.querySelector<HTMLElement>("button");
+    const target = boxes.find((i) => i.dataset.task === input.dataset.task) ?? boxes[Math.min(place, boxes.length - 1)] ?? (list?.isConnected ? list : view)?.querySelector<HTMLElement>("button");
     target?.focus({ preventScroll: true });
   };
 }

@@ -5,7 +5,7 @@ import { inlineRun, parseNote, type NoteBlock, type ParsedNote, type Range } fro
 import { h } from "./dom";
 import { findHits } from "./search";
 import { taskBox } from "./tasks";
-import { hiddenRanges } from "./topicSections";
+import { hiddenRanges } from "./sections";
 
 const SAFE_URL = /^(?:https?:|mailto:|tel:)/i;
 

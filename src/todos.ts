@@ -1,106 +1,104 @@
-// The Todos view: every task in the daily notes, open ones first. Nothing is stored here.
-import { UNTAGGED, type NoteBlock } from "./blocks";
-import { shortDate, todayKey } from "./dates";
+// The Todos view: the open tasks of all daily notes as lists, one for each tag, and the
+// completed ones folded away below. Lists come from the tasks; nothing is stored here.
+import { todayKey } from "./dates";
+import type { NoteBlock } from "./blocks";
 import { button, h } from "./dom";
-import { isIndexed } from "./notes";
-import { blockList } from "./results";
-import { allTasks, createTask } from "./tasks";
+import { entryItem } from "./entries";
+import { blocksOf, isIndexed, topics } from "./notes";
+import { SectionPage, type PageSection } from "./sectionPage";
+import { COMPLETED, groupTasks, listTags, mergeOrder, nestEntries, tagLabels, UNTAGGED } from "./sections";
+import { allTasks, createTask, setTaskDone, type TaskReference } from "./tasks";
 
 const DONE_KEY = "notes-todos-completed";
+/** Marks the parts of Completed, so they don't get mixed up with the lists of the same tag. */
+const DONE_PART = "~done:";
 
-/** Tags offered at once; with more than this there is a field to find the others. */
-const MAX_CHIPS = 30;
+/** A button that opens a field to write a task in. */
+class QuickAdd {
+  readonly button: HTMLButtonElement;
+  readonly form: HTMLFormElement;
+  private input: HTMLInputElement;
+  private message = h("p", { className: "hint", attrs: { role: "status" } });
 
-/** Links that select tags. The address of a selection is #todos/tag,tag. */
-class TagChips {
-  private chips = h("div", { className: "chips", attrs: { role: "group", "aria-label": "Filter by tag" } });
-  private find = h("input", { type: "search", placeholder: "Find a tag", className: "find-tag", attrs: { "aria-label": "Find a tag" } });
-  readonly el = h("div", {}, this.find, this.chips);
-  private counts: [string, number][] = [];
-  private selected: string[] = [];
-
-  constructor() {
-    this.find.addEventListener("input", () => this.render());
-  }
-
-  update(counts: [string, number][], selected: string[]): void {
-    this.selected = selected;
-    this.counts = [...counts, ...selected.filter((t) => !counts.some(([c]) => c === t)).map((t): [string, number] => [t, 0])];
-    this.find.hidden = this.counts.length <= MAX_CHIPS;
-    this.chips.hidden = !this.counts.length;
-    this.render();
-  }
-
-  private render(): void {
-    const wanted = this.find.hidden ? "" : this.find.value.trim().toLowerCase().replace(/^#/, "");
-    const tags = this.counts.filter(([t]) => t.includes(wanted) || this.selected.includes(t));
-    // Selected tags always stay in reach.
-    const shown = tags.filter(([t], i) => i < MAX_CHIPS || this.selected.includes(t));
-    const chip = (next: string[], on: boolean, ...label: (string | Node)[]) =>
-      h("a", { className: "chip", href: next.length ? `#todos/${next.map(encodeURIComponent).join(",")}` : "#todos", attrs: on ? { "aria-current": "true" } : {} }, ...label);
-    this.chips.replaceChildren(
-      chip([], !this.selected.length, "All"),
-      ...shown.map(([tag, n]) => {
-        const on = this.selected.includes(tag);
-        const next = on ? this.selected.filter((t) => t !== tag) : [...this.selected, tag];
-        return chip(next, on, tag === UNTAGGED ? "Untagged " : `#${tag} `, h("small", {}, String(n)));
-      }),
-      ...(tags.length > shown.length ? [h("span", { className: "hint" }, `${tags.length - shown.length} more`)] : []),
-    );
-  }
-}
-
-export class TodosView {
-  readonly el = h("div", { className: "todos", data: { tasks: "" } });
-  private selected: string[] = [];
-  private oldestFirst = false;
-  /** How far each list was paged, so checking a task doesn't fold the list up again. */
-  private pages = new Map<string, number>();
-  private chips = new TagChips();
-  private count = h("span", { className: "muted", attrs: { role: "status" } });
-  private order = button("", () => {
-    this.oldestFirst = !this.oldestFirst;
-    this.render();
-  }, "link");
-  private add = button("+ Add task…", () => this.openAdd(), "add-task");
-  private input = h("input", { type: "text", enterKeyHint: "done", placeholder: "Something to do. #tag", attrs: { "aria-label": "New task in today's note" } });
-  private addMessage = h("p", { className: "hint", attrs: { role: "status" } });
-  private form = h("form", { className: "add-form", hidden: true }, this.input, this.addMessage);
-  private open = h("div");
-  private doneToggle = h("button", { type: "button", className: "month-toggle", attrs: { "aria-controls": "completed-tasks" } });
-  private done = h("div", { id: "completed-tasks" });
-  private doneSection = h("section", { className: "completed" }, h("h2", {}, this.doneToggle), this.done);
-
-  constructor(private today: () => string, private openBlock: (block: NoteBlock) => void) {
-    this.el.append(
-      h("div", { className: "todos-head" }, h("h2", {}, "Open tasks"), this.count, h("span", { className: "spacer" }), this.order),
-      this.chips.el,
-      this.add,
-      this.form,
-      this.open,
-      this.doneSection,
-    );
-    this.doneToggle.addEventListener("click", () => {
-      try {
-        sessionStorage.setItem(DONE_KEY, this.showsDone ? "" : "open");
-      } catch {
-        /* unavailable */
-      }
-      this.render();
-    });
+  constructor(tag: string | null, label: string, text: string, placeholder: string) {
+    this.button = button(text, () => this.toggle(), "add-task");
+    this.button.setAttribute("aria-label", label);
+    this.button.setAttribute("aria-expanded", "false");
+    this.input = h("input", { type: "text", enterKeyHint: "done", placeholder, attrs: { "aria-label": label } });
+    this.form = h("form", { className: "add-form", hidden: true }, this.input, this.message);
     this.form.addEventListener("submit", (e) => {
       e.preventDefault();
-      this.submitAdd();
+      if (!this.input.value.trim()) return;
+      const added = createTask(todayKey(), this.input.value, tag);
+      if (added) this.input.value = "";
+      this.message.textContent = added ? "Added to today's note." : "Could not add this as a task. Your text is still here.";
     });
     this.input.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
       this.input.value = "";
-      this.closeAdd();
-      this.add.focus();
+      this.close();
+      this.button.focus();
     });
-    this.input.addEventListener("blur", () => {
-      if (!this.input.value.trim()) this.closeAdd();
+  }
+
+  private toggle(): void {
+    if (!this.form.hidden) return this.closeIfEmpty();
+    this.form.hidden = false;
+    this.button.setAttribute("aria-expanded", "true");
+    this.input.focus();
+  }
+
+  /** Not done when the field loses focus: the page would move away under the click that did it. */
+  closeIfEmpty(): void {
+    if (!this.input.value.trim()) this.close();
+  }
+
+  private close(): void {
+    this.form.hidden = true;
+    this.button.setAttribute("aria-expanded", "false");
+    this.message.textContent = "";
+  }
+}
+
+export class TodosView {
+  readonly page: SectionPage;
+  private add = new QuickAdd(null, "Add task", "+ Add task", "Something to do. #tag");
+  private adds = new Map<string, QuickAdd>();
+  /**
+   * What this visit began with. Lists that become empty stay until the next one, and the table
+   * of contents doesn't come or go, so checking a task never moves the page.
+   */
+  private visit: { order: string[]; navigable: boolean } | null = null;
+  private doneToggle = button("Completed", () => {
+    this.showDone(!this.showsDone);
+    this.render();
+  }, "completed-toggle");
+
+  constructor(open: (block: NoteBlock) => void, private onCompleted: (undo: () => void) => void) {
+    this.page = new SectionPage({
+      name: "todos",
+      listTitle: "Lists",
+      jumpTitle: "Jump to list",
+      holder: "ul",
+      drawDay: (part, { date, entries }, note) => {
+        const isDone = part.startsWith(DONE_PART);
+        const tag = isDone ? part.slice(DONE_PART.length) : part;
+        const all = blocksOf(date);
+        // A completed task is shown once, so it names the other lists it is from.
+        const moreTags = (b: NoteBlock) => listTags(b, all).filter((t) => t !== tag && !b.inlineTags.includes(t));
+        return nestEntries(entries, all).map((n) =>
+          entryItem(n, note, { tag, open, onTask: (task, done) => this.changed(task, done), moreTags: isDone ? moreTags : undefined }));
+      },
+      prepare: (key) => {
+        if (key !== COMPLETED || this.showsDone) return;
+        this.showDone(true);
+        this.render();
+      },
     });
+  }
+
+  private changed(task: TaskReference, done: boolean): void {
+    if (done) this.onCompleted(() => void setTaskDone(task, false));
   }
 
   private get showsDone(): boolean {
@@ -111,65 +109,66 @@ export class TodosView {
     }
   }
 
-  show(tags: string[]): void {
-    if (tags.join() !== this.selected.join()) this.pages.clear();
-    this.selected = tags;
-    this.render();
+  private showDone(on: boolean): void {
+    try {
+      sessionStorage.setItem(DONE_KEY, on ? "open" : "");
+    } catch {
+      /* unavailable */
+    }
+  }
+
+  private quickAdd(key: string, label: string): QuickAdd {
+    let add = this.adds.get(key);
+    if (!add) this.adds.set(key, (add = new QuickAdd(key === UNTAGGED ? null : key, `Add to ${label}`, "+", `Add to ${label}…`)));
+    return add;
   }
 
   render(): void {
-    const tasks = allTasks();
-    const counts = new Map<string, number>();
-    for (const t of tasks) for (const tag of t.tags.length ? t.tags : [UNTAGGED]) counts.set(tag, (counts.get(tag) ?? 0) + (t.checked ? 0 : 1));
-    // Without any tags there is nothing to choose between.
-    if ([...counts.keys()].every((k) => k === UNTAGGED)) counts.clear();
-    this.chips.update([...counts].sort((a, b) => Number(a[0] === UNTAGGED) - Number(b[0] === UNTAGGED) || b[1] - a[1] || (a[0] < b[0] ? -1 : 1)), this.selected);
-
-    const matching = tasks.filter((t) => !this.selected.length || this.selected.some((tag) => (tag === UNTAGGED ? !t.tags.length : t.tags.includes(tag))));
-    if (this.oldestFirst) {
-      // Turn the days around, not the order within a day.
-      matching.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.index - b.index));
+    if (!isIndexed()) return this.page.render([], false, [h("p", { className: "hint" }, "Reading your notes…")]);
+    if (!this.page.el.isConnected) {
+      this.visit = null;
+      for (const add of [this.add, ...this.adds.values()]) add.closeIfEmpty();
     }
-    const open = matching.filter((t) => !t.checked);
-    const done = matching.filter((t) => t.checked);
-    const list = (blocks: NoteBlock[], name: string) =>
-      blockList(blocks, { formatDate: (d) => shortDate(d, this.today()), open: this.openBlock, name, pages: this.pages, showInherited: true });
 
-    this.count.textContent = isIndexed() ? `${open.length.toLocaleString()} remaining` : "";
-    this.order.textContent = this.oldestFirst ? "Oldest first" : "Newest first";
-    this.order.setAttribute("aria-label", `${this.order.textContent}, change order`);
-    this.order.hidden = matching.length < 2;
-    this.open.replaceChildren(open.length ? list(open, "open") : h("p", { className: "hint" }, isIndexed() ? "No open tasks." : "Reading your notes…"));
+    // As in Topics, but the lists on screen keep their places when their sizes change.
+    const tags = topics().map(([tag]) => tag);
+    const tagOrder = this.visit ? mergeOrder(this.visit.order.filter((k) => k !== UNTAGGED), tags) : tags;
+    const { open, done } = groupTasks(allTasks(), blocksOf, tagOrder);
+    const now = open.map((l) => l.key);
+    this.visit ??= { order: now, navigable: now.length > 1 };
+    this.visit.order = mergeOrder(this.visit.order, now);
 
-    this.doneSection.hidden = !done.length;
-    this.doneToggle.replaceChildren(h("span", {}, `Completed (${done.length.toLocaleString()})`));
-    this.doneToggle.setAttribute("aria-expanded", String(this.showsDone));
-    this.done.hidden = !this.showsDone;
-    this.done.replaceChildren(...(this.showsDone ? [list(done, "done")] : []));
-  }
-
-  // ---------- adding ----------
-
-  private openAdd(): void {
-    this.add.hidden = true;
-    this.form.hidden = false;
-    this.input.focus();
-  }
-
-  private closeAdd(): void {
-    this.form.hidden = true;
-    this.add.hidden = false;
-    this.addMessage.textContent = "";
-  }
-
-  private submitAdd(): void {
-    const text = this.input.value;
-    if (!text.trim()) return;
-    if (!createTask(todayKey(), text)) {
-      this.addMessage.textContent = "Could not add this as a task. Your text is still here.";
-      return;
+    // Tags can read like the two lists that aren't tags.
+    const labels = tagLabels([...new Set([...this.visit.order, ...done.map((l) => l.key)])].filter((k) => k !== UNTAGGED));
+    const label = (key: string) => {
+      if (key === UNTAGGED) return "General";
+      const text = labels.get(key)!;
+      return text === "General" || text === "Completed" ? `${text} (${key})` : text;
+    };
+    const tasks = new Map(open.map((l) => [l.key, l.tasks]));
+    const sections: PageSection[] = this.visit.order.map((key) => {
+      const add = this.quickAdd(key, label(key));
+      const entries = tasks.get(key) ?? [];
+      return {
+        key,
+        label: label(key),
+        action: add.button,
+        before: [add.form],
+        parts: [{ key, entries }],
+        after: entries.length ? [] : [h("p", { className: "hint" }, "No open tasks.")],
+      };
+    });
+    if (done.length) {
+      this.doneToggle.setAttribute("aria-expanded", String(this.showsDone));
+      sections.push({
+        key: COMPLETED,
+        label: "Completed",
+        heading: this.doneToggle,
+        parts: this.showsDone ? done.map((l) => ({ key: DONE_PART + l.key, heading: label(l.key), entries: l.tasks })) : [],
+      });
     }
-    this.input.value = "";
-    this.addMessage.textContent = "Added to today's note.";
+    const nothing = done.length ? "No open tasks." : "No tasks yet. Add one here, or write “- [ ] something” in a daily note.";
+    this.page.render(sections, this.visit.navigable,
+      [this.add.button, this.add.form, ...(this.visit.order.length ? [] : [h("p", { className: "hint" }, nothing)])]);
   }
 }

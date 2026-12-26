@@ -293,9 +293,6 @@ export function parseNote(markdown: string, date = ""): ParsedNote {
 
 const isBlank = (b: NoteBlock): boolean => b.haystack.trim() === "";
 
-/** Stands for "no tag" where tags are chosen. Can't be typed as one. */
-export const UNTAGGED = "~untagged";
-
 /** A tag line or link definition serves other blocks; a tag's results don't include it. */
 export const isAuxiliary = (b: NoteBlock): boolean => b.tagOnly || b.type === "definition";
 

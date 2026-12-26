@@ -9,7 +9,7 @@ test("a tag in a note leads to its topic, and an entry back to the block", async
   await expect(page).toHaveURL(/#topics$/);
   const learning = page.getByRole("region", { name: "Learning" });
   await expect(learning.locator(".source")).toHaveText(["22 Dec", "5 Oct"]);
-  const entry = learning.locator(".topic-entry").nth(1);
+  const entry = learning.locator(".list-entry").nth(1);
   await entry.hover();
   await entry.getByRole("button", { name: /^Open in its note/ }).click(); // inside a collapsed month
   await expect(note(page, "2026-10-05").locator("[data-block]")).toBeInViewport();
@@ -24,7 +24,7 @@ test("topics and search follow edits and deletions", async ({ page }) => {
   await page.keyboard.press("End");
   await page.keyboard.type(" #two");
   await page.locator('[data-view="topics"]').click();
-  await expect(page.locator(".topic > h2")).toHaveText(["One", "Two"]);
+  await expect(page.locator(".section-head > h2")).toHaveText(["One", "Two"]);
   await page.locator('[data-view="timeline"]').click();
   await note(page, "2026-12-22").getByText("alpha").click();
   await page.keyboard.press("Control+a");
@@ -119,7 +119,7 @@ test("a tag on its own line covers what follows, and isn't a result itself", asy
     "2026-12-24": "#hello\n\nits the same hello message but from past",
     "2026-12-23": "#lonely",
   }, "#topics");
-  await expect(page.locator(".topic > h2")).toHaveText(["Hello", "Hi"]); // and no "Lonely"
+  await expect(page.locator(".section-head > h2")).toHaveText(["Hello", "Hi"]); // and no "Lonely"
   await expect(page.getByRole("region", { name: "Hello" }).locator(".entry-text")).toHaveText(["its just a hello message", "hello", "its the same hello message but from past"]);
 });
 

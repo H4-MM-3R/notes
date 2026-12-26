@@ -90,6 +90,14 @@ describe("adding a task", () => {
     expect(tasks(one)).toEqual(["_ mine work", "_ a"]);
     expect(addTask(one, "b")).toBe(`${one}\n- [ ] b`);
   });
+  it("takes the tag of its list, once", () => {
+    expect(addTask("Read about TCP.", "African Daisy", "buy")).toBe("Read about TCP.\n\n- [ ] African Daisy #buy");
+    expect(addTask("", "Rose #Buy #garden", "buy")).toBe("- [ ] Rose #Buy #garden");
+    expect(addTask("", "Git worktrees", "blogs-write")).toBe("- [ ] Git worktrees #blogs-write");
+    expect(tasks(addTask("#work\n\nmine", "Rose", "buy")!)).toEqual(["_ Rose #buy buy"]);
+    expect(tasks(addTask("", "open `code", "buy")!)).toEqual(["_ open `code #buy buy"]);
+    for (const nothing of ["", "- [ ]", "  "]) expect(addTask("x", nothing, "buy")).toBeNull();
+  });
   it("isn't swallowed by what is there", () => {
     expect(tasks(addTask("```\nopen", "a")!)).toEqual(["_ a"]);
     expect(tasks(addTask("- a\n\n  ```\n  open", "a")!)).toEqual(["_ a"]);

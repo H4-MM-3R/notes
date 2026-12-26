@@ -85,7 +85,7 @@ test("stays out of the timeline, topics, search, calendar and exports, and store
   expect(await page.evaluate(() => navigator.clipboard.readText())).not.toContain("zebra");
   await page.keyboard.press("Escape");
   await page.locator('[data-view="topics"]').click();
-  await expect(page.locator(".topic > h2")).toHaveText(["Learning", "Project", "Read"]);
+  await expect(page.locator(".section-head > h2")).toHaveText(["Learning", "Project", "Read"]);
 });
 
 test("survives midnight", async ({ page }) => {

@@ -11,7 +11,7 @@ const NOTES: Notes = {
 };
 const nav = (page: Page) => page.getByRole("navigation", { name: "Topics" });
 const section = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
-const current = (page: Page) => page.locator('.topic-nav [aria-current="location"]');
+const current = (page: Page) => page.locator('.section-nav [aria-current="location"]');
 const topOf = async (page: Page, name: string) => (await section(page, name).getByRole("heading", { name, exact: true }).boundingBox())!.y;
 const settled = (page: Page) => page.waitForTimeout(700);
 
@@ -19,7 +19,7 @@ test("shows every topic on one page, with a table of contents that doesn't filte
   await open(page, NOTES, "#topics");
   const labels = ["Companies", "Buy", "Useful links", "Gardening", "Zebra"];
   await expect(nav(page).getByRole("link")).toHaveText(labels);
-  await expect(page.locator(".topic > h2")).toHaveText(labels);
+  await expect(page.locator(".section-head > h2")).toHaveText(labels);
   await expect(page.locator(".topics select, .topics .chip")).toHaveCount(0);
   await expect(current(page)).toHaveText("Companies");
   const url = page.url();
@@ -29,7 +29,7 @@ test("shows every topic on one page, with a table of contents that doesn't filte
   expect(await topOf(page, "Buy")).toBeGreaterThan(50);
   expect(await topOf(page, "Buy")).toBeLessThan(110);
   await expect(current(page)).toHaveText("Buy");
-  await expect(page.locator(".topic > h2")).toHaveText(labels);
+  await expect(page.locator(".section-head > h2")).toHaveText(labels);
   expect([page.url(), await page.evaluate(() => window.history.length)]).toEqual([url, history]);
   // By keyboard, and a topic too close to the end to reach the top.
   await nav(page).getByRole("link", { name: "Gardening" }).focus();
@@ -83,7 +83,7 @@ test("checking a task keeps the place and updates the other views", async ({ pag
   await expect(section(page, "Buy").locator(".entry-text").nth(1)).toHaveText("Regal Geranium");
   expect(await storedText(page, "2026-12-24")).toBe(NOTES["2026-12-24"].replace("[ ] Regal", "[x] Regal"));
   await page.locator('[data-view="todos"]').click();
-  await expect(page.locator(".todos-head")).toContainText("1 remaining");
+  await expect(section(page, "Buy").locator(".entry-text")).toHaveText(["African Daisy #gardening"]);
   await page.locator('[data-view="timeline"]').click();
   await expect(note(page, "2026-12-24").getByRole("checkbox", { name: "Regal Geranium" })).toBeChecked();
 });
@@ -93,7 +93,7 @@ test("leads to the source, and back to the same place", async ({ page }) => {
   await nav(page).getByRole("link", { name: "Useful links" }).click();
   await settled(page);
   const before = await page.evaluate(() => scrollY);
-  const entry = section(page, "Useful links").locator(".topic-entry", { hasText: "entry 3" });
+  const entry = section(page, "Useful links").locator(".list-entry", { hasText: "entry 3" });
   await entry.hover();
   await entry.getByRole("button", { name: /^Open in its note/ }).click();
   await expect(note(page, "2026-12-14").getByText("useful-links entry 3")).toHaveClass(/flash/);
@@ -164,7 +164,7 @@ test("on a phone: jumps through a sheet", async ({ page }) => {
   await settled(page);
   expect(await topOf(page, "Buy")).toBeLessThan(110);
   await expect(jump).toContainText("Buy");
-  await expect(page.locator(".topic")).toHaveCount(5);
+  await expect(page.locator(".section")).toHaveCount(5);
   // The control never covers the end, and turning the screen keeps the place.
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(current(page)).toHaveText("Buy");

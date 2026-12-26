@@ -1,9 +1,9 @@
-// Block lists: the search dialog, and the rows of the Todos view.
+// The search dialog and its list of results.
 import { parseNote, type NoteBlock, type ParsedNote } from "./blocks";
 import { shortDate } from "./dates";
 import { button, h } from "./dom";
 import { findBlocks, getNote, isIndexed, topics } from "./notes";
-import { renderBlock, tagLink } from "./render";
+import { renderBlock } from "./render";
 import { parseQuery, type Filter } from "./search";
 import { taskBox } from "./tasks";
 
@@ -15,19 +15,15 @@ interface ListOptions {
   terms?: string[];
   formatDate: (date: string) => string;
   open: (block: NoteBlock) => void;
-  pageSize?: number;
-  /** Tells the lists of a view apart. */
-  name: string;
-  /** Remembers how many rows each list shows when the view renders again. */
-  pages: Map<string, number>;
-  /** Also name the tags a block has from its section. */
-  showInherited?: boolean;
+  /** How many rows to start with, and where to note how many are shown. */
+  shown: number;
+  onShown: (n: number) => void;
 }
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 /** Matching blocks with their source date, rendered a page at a time. */
-export function blockList(blocks: NoteBlock[], o: ListOptions): HTMLElement {
+function blockList(blocks: NoteBlock[], o: ListOptions): HTMLElement {
   const list = h("ul", { className: "entries" });
   const more = button("", () => page(PAGE), "link");
   const parsed = new Map<string, ParsedNote>();
@@ -35,9 +31,6 @@ export function blockList(blocks: NoteBlock[], o: ListOptions): HTMLElement {
 
   const content = (note: ParsedNote, b: NoteBlock): HTMLElement[] => {
     const text = renderBlock(note, b, o.terms ?? []);
-    if (o.showInherited) {
-      for (const tag of b.inheritedTags) if (!b.inlineTags.includes(tag)) text.append(" ", tagLink(tag, `#${tag}`));
-    }
     if (o.terms?.length || (b.text.length <= LONG.chars && b.text.split("\n").length <= LONG.lines)) return [text];
     text.classList.add("folded");
     const toggle = button("Show all", () => {
@@ -72,13 +65,13 @@ export function blockList(blocks: NoteBlock[], o: ListOptions): HTMLElement {
     const rows = blocks.slice(shown, shown + size).map(entry);
     list.append(...rows);
     shown += rows.length;
-    o.pages.set(o.name, shown);
+    o.onShown(shown);
     more.hidden = shown >= blocks.length;
     more.textContent = `Show more (${(blocks.length - shown).toLocaleString()} left)`;
     if (focusNew) rows[0]?.querySelector("button")?.focus();
   };
-  page(Math.max(o.pageSize ?? PAGE, o.pages.get(o.name) ?? 0));
-  return h("div", { data: { list: o.name } }, list, more);
+  page(Math.max(PAGE, o.shown));
+  return h("div", {}, list, more);
 }
 
 // ---------- search ----------
@@ -96,7 +89,7 @@ export class SearchDialog {
   private exportBtn: HTMLButtonElement;
   private found: NoteBlock[] = [];
   private scrollPosition = 0;
-  private pages = new Map<string, number>();
+  private shown = 0;
   private timer: number | undefined;
 
   constructor(private today: () => string, private open: (block: NoteBlock) => void, onExport: () => void) {
@@ -176,7 +169,7 @@ export class SearchDialog {
 
   run(again = false): void {
     clearTimeout(this.timer);
-    if (!again) this.pages.clear();
+    if (!again) this.shown = 0;
     const filter = this.filter();
     this.found = this.current();
     this.exportBtn.hidden = !this.found.length;
@@ -187,7 +180,7 @@ export class SearchDialog {
     }
     this.count.textContent = plural(this.found.length, "result", "results") + (isIndexed() ? "" : " so far, still reading notes…");
     this.results.replaceChildren(this.found.length
-      ? blockList(this.found, { name: "results", pages: this.pages, terms: filter.terms, formatDate: (d) => shortDate(d, this.today()), open: (b) => this.pick(b) })
+      ? blockList(this.found, { shown: this.shown, onShown: (n) => (this.shown = n), terms: filter.terms, formatDate: (d) => shortDate(d, this.today()), open: (b) => this.pick(b) })
       : h("p", { className: "hint" }, "Nothing matches. Try fewer words, part of a word, or a wider date range."));
     this.results.scrollTop = this.scrollPosition = 0;
   }

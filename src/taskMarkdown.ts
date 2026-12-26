@@ -1,6 +1,6 @@
 // Changing tasks in a note's markdown: exactly one character for a checkbox, one line for a
 // new task. Each result is parsed again and refused if anything else came out different.
-import { parseNote, type NoteBlock } from "./blocks";
+import { isEmptyMarkdown, parseNote, type NoteBlock } from "./blocks";
 import { appendMarkdown } from "./scratchpad/append";
 
 /** Where the character between the brackets is, or null if it can't be located. */
@@ -30,12 +30,15 @@ export function setTaskMarker(markdown: string, index: number, done: boolean): s
 }
 
 /**
- * The note with an open task added at the end. It joins a list that ends the note, unless the
+ * The note with an open task added at the end, tagged with `tag`. It joins a list that ends the note, unless the
  * text there is in a tag's section, whose tags would then apply to the new task as well.
  */
-export function addTask(markdown: string, text: string): string | null {
-  const line = `- [ ] ${text.replace(/^\s*(?:[-*+]\s+)?(?:\[[ xX]?\]\s+)?/, "").replace(/\s+/g, " ").trim()}`;
+export function addTask(markdown: string, text: string, tag: string | null = null): string | null {
+  let line = `- [ ] ${text.replace(/^\s*(?:[-*+]\s+)?(?:\[[ xX]?\]\s+)?/, "").replace(/\s+/g, " ").trim()}`;
+  if (isEmptyMarkdown(line)) return null;
+  if (tag !== null && !parseNote(line).blocks[0].tags.includes(tag)) line += ` #${tag}`;
   const wanted = parseNote(line).blocks;
+  if (tag !== null && !wanted[0].tags.includes(tag)) return null; // swallowed, by a code span for example
   if (wanted.length !== 1 || wanted[0].checked !== false || !wanted[0].haystack.trim()) return null;
 
   const { blocks, tokens, endSection } = parseNote(markdown);

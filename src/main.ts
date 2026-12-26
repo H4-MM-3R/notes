@@ -60,8 +60,12 @@ const timeline = new Timeline({
 });
 const today = () => timeline.today;
 const topicsView = new TopicsView(today, (date) => openDate(date), openBlock);
-const todosView = new TodosView(today, openBlock);
-connectTasks({ flushNotes: () => timeline.flush(), onSaved: saved, onProblem: showProblem });
+const todosView = new TodosView(openBlock, (undo) => notify("Task completed.", { label: "Undo", run: undo }));
+connectTasks({
+  flushNotes: () => timeline.flush(),
+  onSaved: saved,
+  onProblem: (text, retry) => notify(text, retry && { label: "Retry", run: retry }, true),
+});
 const search = new SearchDialog(today, openBlock, () => exportDialog.show("results"));
 const exportDialog = new ExportDialog(today, () => search.current());
 const calendar = new Calendar(today, (date) => openDate(date));
@@ -81,25 +85,33 @@ $("calendar-btn").after(calendar.el);
 $<HTMLButtonElement>("calendar-btn").popoverTargetElement = calendar.el;
 
 /** A line at the bottom of the screen, above everything including open windows. */
-const problem = h("div", { className: "problem", attrs: { popover: "manual", role: "alert" } });
-document.body.append(problem);
+const notice = h("div", { className: "bottom-notice", attrs: { popover: "manual" } });
+document.body.append(notice);
+let noticeTimer: number | undefined;
 
-function showProblem(text: string, retry?: () => void): void {
+/** Problems stay until dismissed, other notices go by themselves. */
+function notify(text: string, action?: { label: string; run: () => void }, isProblem = false): void {
   const act = (label: string, run?: () => void) => button(label, () => {
-    problem.hidePopover();
+    notice.hidePopover();
     run?.();
   }, "link");
-  problem.replaceChildren(text, ...(retry ? [act("Retry", retry)] : []), act("Dismiss"));
-  problem.showPopover();
+  notice.classList.toggle("error", isProblem);
+  notice.setAttribute("role", isProblem ? "alert" : "status");
+  notice.replaceChildren(text, ...(action ? [act(action.label, action.run)] : []), act("Dismiss"));
+  notice.hidePopover();
+  notice.showPopover(); // again, to be above a window opened since
+  clearTimeout(noticeTimer);
+  if (!isProblem) noticeTimer = window.setTimeout(() => notice.hidePopover(), 8000);
 }
 
 type ViewName = "timeline" | "topics" | "todos";
+const sectionView = { topics: topicsView, todos: todosView };
 let current: ViewName | null = null;
 let currentHash = "";
 const scrollPositions = new Map<string, number>();
 history.scrollRestoration = "manual"; // done below, per view and filter
 
-/** Views live in the URL hash (#timeline/week, #topics, #todos/a) so Back returns to the same place. */
+/** Views live in the URL hash (#timeline/week, #topics, #todos) so Back returns to the same place. */
 function applyHash(): void {
   // Links from when the weekly view was separate.
   const weekly = /^#weekly(?:\/(.+))?$/.exec(location.hash);
@@ -109,10 +121,10 @@ function applyHash(): void {
   const next: ViewName = name === "topics" || name === "todos" ? name : "timeline";
   if (current) scrollPositions.set(currentHash, window.scrollY);
   const switched = current !== next;
-  // #topics/tag points at a place on the page, not at another page: go there, and leave
-  // #topics in the history, so that Back returns to wherever the reader was by then.
-  const topic = next === "topics" && arg ? safeDecode(arg.split(",")[0]) : null;
-  if (topic !== null) history.replaceState(null, "", "#topics");
+  // #topics/tag and #todos/tag point at a place on the page, not at another page: go there, and
+  // leave the page itself in the history, so that Back returns to wherever the reader was by then.
+  const place = next !== "timeline" && arg ? safeDecode(arg.split(",")[0]) : null;
+  if (place !== null) history.replaceState(null, "", `#${next}`);
   const moved = currentHash !== location.hash;
   current = next;
   currentHash = location.hash;
@@ -128,14 +140,13 @@ function applyHash(): void {
     timeline.setFilter(safeDecode(arg));
   } else {
     timeline.leave();
-    if (next === "topics") topicsView.render();
-    else todosView.show(arg ? arg.split(",").map(safeDecode) : []);
-    if (switched) page.replaceChildren(next === "topics" ? topicsView.el : todosView.el);
+    sectionView[next].render();
+    if (switched) page.replaceChildren(sectionView[next].page.el);
   }
   if (switched || moved) window.scrollTo({ top: scrollPositions.get(currentHash) ?? 0 });
-  if (next === "topics") {
-    topicsView.resume();
-    if (topic !== null) topicsView.goTo(topic);
+  if (next !== "timeline") {
+    sectionView[next].page.resume();
+    if (place !== null) sectionView[next].page.goTo(place);
   }
 }
 
@@ -168,8 +179,7 @@ function openToday(): void {
 
 onChange((dates) => {
   timeline.refresh(dates);
-  if (current === "topics") topicsView.render();
-  if (current === "todos") todosView.render();
+  if (current === "topics" || current === "todos") sectionView[current].render();
   search.refresh();
   calendar.refresh();
 });
