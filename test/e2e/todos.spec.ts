@@ -16,11 +16,13 @@ const settled = (page: Page) => page.waitForTimeout(600);
 
 test("shows a list for each tag on one page, old tasks included, without dates or counts", async ({ page }) => {
   await open(page, NOTES, "#todos");
-  await expect(nav(page).getByRole("link")).toHaveText(["Learning", "Buy", "Project", "General", "Completed"]);
+  await expect(nav(page).getByRole("link")).toHaveText(["Learning", "Buy", "Project", "Completed"]);
   await expect(texts(page, "Learning")).toHaveText(["Understand TCP.", "Build a resolver. #project", "Serialize queries."]);
   await expect(texts(page, "Project")).toHaveText(["Build a resolver. #learning", "Serialize queries."]);
   await expect(list(page, "Project").locator("li li")).toHaveCount(1);
-  await expect(texts(page, "General")).toHaveText(["Renew licence"]);
+  // Those without a tag come first, without a heading.
+  await expect(page.locator(".section").first().locator(".entry-text")).toHaveText(["Renew licence"]);
+  await expect(page.locator(".section").first().locator("h2")).toHaveCount(0);
   await expect(page.locator(".todos")).not.toContainText(/remaining|Dec|2024|\(\d+\)/);
   await nav(page).getByRole("link", { name: "Buy" }).click();
   await settled(page);
@@ -32,7 +34,7 @@ test("completing works across lists, can be undone, and doesn't move the page", 
   await page.setViewportSize({ width: 1000, height: 420 }); // the text would shift here if the table of contents went
   await open(page, NOTES, "#todos/project");
   await settled(page);
-  const [y, x] = [await scroll(page), (await list(page, "Project").boundingBox())!.x];
+  const { x, y } = (await list(page, "Project").boundingBox())!;
   await tick(page, "Project", "Build a resolver.");
   await expect(texts(page, "Project")).toHaveText(["Serialize queries."]); // under its parent's name
   await expect(list(page, "Project").locator(".context")).toHaveText("Build a resolver.");
@@ -41,8 +43,9 @@ test("completing works across lists, can be undone, and doesn't move the page", 
   await tick(page, "Project", "Serialize queries.");
   await expect(list(page, "Project")).toContainText("No open tasks.");
   await expect(nav(page)).toBeVisible();
-  expect((await list(page, "Project").boundingBox())!.x).toBe(x);
-  expect(Math.abs((await scroll(page)) - y)).toBeLessThan(90); // only what the shorter lists took away
+  const now = (await list(page, "Project").boundingBox())!;
+  expect(now.x).toBe(x);
+  expect(Math.abs(now.y - y)).toBeLessThan(120); // the page got shorter by a few rows, no more
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(texts(page, "Project")).toHaveText(["Serialize queries."]);
 
@@ -73,7 +76,7 @@ test("an emptied list stays for this visit, where more can be added", async ({ p
   await page.keyboard.press("Enter");
   await expect(texts(page, "Buy")).toHaveText(["Rose plant", "Pots #garden"]);
   expect(await storedText(page, TODAY)).toBe("- [ ] Rose plant #buy\n- [ ] Pots #garden #buy");
-  await expect(nav(page).getByRole("link")).toHaveText(["Learning", "Buy", "Garden", "Project", "General", "Completed"]);
+  await expect(nav(page).getByRole("link")).toHaveText(["Learning", "Buy", "Garden", "Project", "Completed"]);
   await tick(page, "Buy", "Rose plant");
   await tick(page, "Buy", "Pots");
   await expect(list(page, "Buy").getByRole("textbox")).toBeVisible(); // stays put while clicking around
@@ -81,12 +84,12 @@ test("an emptied list stays for this visit, where more can be added", async ({ p
   await page.locator('[data-view="timeline"]').click();
   await expect(note(page, TODAY).getByRole("checkbox", { name: "Rose plant" })).toBeChecked();
   await page.locator('[data-view="todos"]').click();
-  await expect(nav(page).getByRole("link")).toHaveText(["Learning", "Project", "General", "Completed"]);
-  const add = list(page, "General").getByRole("button", { name: "Add to General" });
+  await expect(nav(page).getByRole("link")).toHaveText(["Learning", "Project", "Completed"]);
+  const add = list(page, "Learning").getByRole("button", { name: "Add to Learning" });
   await add.click();
-  await expect(list(page, "General").getByRole("textbox")).toBeFocused();
+  await expect(list(page, "Learning").getByRole("textbox")).toBeFocused();
   await add.click();
-  await expect(list(page, "General").getByRole("textbox")).toBeHidden();
+  await expect(list(page, "Learning").getByRole("textbox")).toBeHidden();
 });
 
 test("adding keeps what today's note has, and makes new lists", async ({ page }) => {
@@ -104,14 +107,13 @@ test("adding keeps what today's note has, and makes new lists", async ({ page })
   await page.keyboard.press("Enter");
   expect(await storedText(page, TODAY)).toBe("#work\n\nSome text\n\n---\n\n- [ ] A monitor #wishlist\n- [ ] Call back");
   await expect(texts(page, "Wishlist")).toHaveText(["A monitor"]);
-  await expect(texts(page, "General")).toHaveText(["Call back", "Renew licence"]);
+  await expect(texts(page, "Tasks")).toHaveText(["Call back", "Renew licence"]);
   // A failed save keeps the text.
   await page.evaluate(() => void (Storage.prototype.setItem = () => { throw new DOMException("full", "QuotaExceededError"); }));
-  await list(page, "General").getByRole("button", { name: "Add to General" }).click();
   await page.keyboard.type("precious");
   await page.keyboard.press("Enter");
-  await expect(list(page, "General")).toContainText("Your text is still here.");
-  await expect(list(page, "General").getByRole("textbox")).toHaveValue("precious");
+  await expect(page.locator(".todos")).toContainText("Your text is still here.");
+  await expect(page.getByRole("textbox", { name: "Add task" })).toHaveValue("precious");
 });
 
 test("leads to the source and back", async ({ page }) => {
@@ -133,10 +135,10 @@ test("leads to the source and back", async ({ page }) => {
 test("one list needs no table of contents, none says how to start", async ({ page }) => {
   await open(page, { "2026-12-24": "- [ ] a #general\n- [x] b" }, "#todos");
   await expect(nav(page)).toHaveCount(0);
-  await expect(list(page, "General (general)")).toBeVisible(); // not the untagged list
+  await expect(list(page, "General")).toBeVisible();
   await expect(list(page, "Completed")).toBeVisible();
   await expect(texts(page, "Completed")).toHaveCount(0); // folded
-  await tick(page, "General (general)", "a");
+  await tick(page, "General", "a");
   await page.reload();
   await expect(page.locator(".todos")).toContainText("No open tasks.");
   await page.evaluate(() => localStorage.removeItem("notes:2026-12-24"));

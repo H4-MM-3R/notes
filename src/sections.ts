@@ -131,11 +131,11 @@ export interface TaskList {
 }
 
 /**
- * Open tasks under each of their tags, and completed ones once, under the first of theirs. Lists
- * follow `tagOrder`, with the untagged last. Tasks keep the order they come in.
+ * Open tasks under each of their tags, and completed ones once, under the first of theirs. The
+ * untagged come first, then the lists in `tagOrder`. Tasks keep the order they come in.
  */
 export function groupTasks(tasks: NoteBlock[], blocksOf: (date: string) => NoteBlock[], tagOrder: string[]): { open: TaskList[]; done: TaskList[] } {
-  const place = new Map([...tagOrder, UNTAGGED].map((key, i) => [key, i]));
+  const place = new Map([UNTAGGED, ...tagOrder].map((key, i) => [key, i]));
   const inOrder = (a: string, b: string) => place.get(a)! - place.get(b)!;
   const open = new Map<string, NoteBlock[]>();
   const done = new Map<string, NoteBlock[]>();

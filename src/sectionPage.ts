@@ -11,6 +11,8 @@ export interface PageSection {
   /** A tag, or a name starting with "~", which no tag can. */
   key: string;
   label: string;
+  /** Without a heading, and not in the table of contents. */
+  isPlain?: boolean;
   /** In place of the label as the heading's content. */
   heading?: HTMLElement;
   /** Beside the heading. */
@@ -51,6 +53,7 @@ interface Month {
 }
 
 interface Section {
+  isPlain: boolean;
   el: HTMLElement;
   label: string;
   heading: HTMLElement;
@@ -81,6 +84,8 @@ export class SectionPage {
   private anchor: { el: HTMLElement; key: string; top: number } | null = null;
   /** While a jump scrolls, the target stays the active section. */
   private jumping: number | undefined;
+  /** The reader chose the active section and hasn't scrolled since: updates don't change it. */
+  private chosen = false;
   private frame = 0;
   /** A section to go to once the notes have been read. */
   private wanted: string | null = null;
@@ -121,13 +126,14 @@ export class SectionPage {
   render(sections: PageSection[], navigable: boolean, lead: HTMLElement[] = []): void {
     this.keepPlace(() => this.update(sections, navigable, lead));
     if (this.wanted !== null && isIndexed()) this.goTo(this.wanted);
-    else if (this.jumping === undefined) this.follow();
+    else if (this.jumping === undefined && !this.chosen) this.follow();
   }
 
   /** The page was shown again at its old position: the section that was active then still is. */
   resume(): void {
-    if (this.active === null) this.follow();
-    else this.settleLater();
+    if (this.active === null) return this.follow();
+    this.chosen = true;
+    this.settleLater();
   }
 
   private update(wanted: PageSection[], navigable: boolean, lead: HTMLElement[]): void {
@@ -147,22 +153,23 @@ export class SectionPage {
     else if (this.active === null && this.order.length) this.setActive(this.order[0]);
 
     const sections = this.order.map((key) => this.sections.get(key)!);
-    reconcile(this.navList, sections.map((s) => s.link.parentElement!));
-    reconcile(this.sheetList, sections.map((s) => s.sheetLink.parentElement!));
+    const listed = sections.filter((s) => !s.isPlain);
+    reconcile(this.navList, listed.map((s) => s.link.parentElement!));
+    reconcile(this.sheetList, listed.map((s) => s.sheetLink.parentElement!));
     reconcile(this.content, [...lead, ...sections.map((s) => s.el)]);
     this.el.classList.toggle("single", !navigable);
     reconcile(this.el, navigable ? [this.nav, this.content, this.jump, this.sheet] : [this.content]);
   }
 
-  private updateSection({ key, label, heading, action, before = [], parts, after = [] }: PageSection): void {
+  private updateSection({ key, label, isPlain = false, heading, action, before = [], parts, after = [] }: PageSection): void {
     let s = this.sections.get(key);
     if (!s) {
       const { name } = this.options;
       const id = `${name}-${encodeURIComponent(key)}`;
       const link = () => h("a", { href: `#${name}/${encodeURIComponent(key)}`, data: { section: key } });
       const h2 = h("h2", { id });
-      const el = h("section", { className: "section", data: { key, list: key }, attrs: { "aria-labelledby": id } });
-      s = { el, label, heading: h2, head: h("div", { className: "section-head" }, h2), link: link(), sheetLink: link(), months: new Map() };
+      const el = h("section", { className: "section", data: { key, list: key }, attrs: isPlain ? { "aria-label": label } : { "aria-labelledby": id } });
+      s = { isPlain, el, label, heading: h2, head: h("div", { className: "section-head" }, h2), link: link(), sheetLink: link(), months: new Map() };
       h("li", {}, s.link);
       h("li", {}, s.sheetLink);
       this.sections.set(key, s);
@@ -200,7 +207,7 @@ export class SectionPage {
       this.near.unobserve(m.el);
       s.months.delete(id);
     }
-    reconcile(s.el, [s.head, ...before, ...content, ...after]);
+    reconcile(s.el, [...(isPlain ? [] : [s.head]), ...before, ...content, ...after]);
   }
 
   private draw(m: Month): void {
@@ -248,6 +255,7 @@ export class SectionPage {
     }
     this.parsed.clear();
     this.setActive(key);
+    this.chosen = true;
     this.settleLater();
     const smooth = !this.lazy && !matchMedia("(prefers-reduced-motion: reduce)").matches;
     s.el.scrollIntoView({ block: "start", behavior: smooth ? "smooth" : "instant" });
@@ -300,6 +308,7 @@ export class SectionPage {
   /** Make the section being read the active one: the last that starts above the reading line. */
   follow(): void {
     if (!this.order.length || !this.el.isConnected) return;
+    this.chosen = false;
     // The line is just below the toolbar, and moves down over the last screenful, so that
     // short sections at the end, which can't reach the top, get their turn too.
     const max = document.documentElement.scrollHeight - innerHeight;
@@ -361,7 +370,9 @@ export class SectionPage {
     const { key, top } = this.anchor;
     const el = this.anchor.el.isConnected ? this.anchor.el : this.content.querySelector<HTMLElement>(`[data-key=${CSS.escape(key)}]`);
     const moved = el ? el.getBoundingClientRect().top - top : 0;
-    if (Math.abs(moved) >= 1) window.scrollBy({ top: moved, behavior: "instant" });
+    if (Math.abs(moved) < 1) return;
+    if (this.chosen) this.settleLater(); // this scrolling isn't the reader's
+    window.scrollBy({ top: moved, behavior: "instant" });
   }
 
   private keepPlace(change: () => void): void {

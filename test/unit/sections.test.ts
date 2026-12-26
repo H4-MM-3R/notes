@@ -74,12 +74,12 @@ describe("task lists", () => {
     const show = (l: typeof open) => l.map(({ key, tasks }) => [key, ...tasks.map((t) => t.text)]);
     return { open: show(open), done: show(done), raw: open };
   };
-  it("come from the tags, in the order of the topics, with the untagged last", () => {
+  it("come from the tags, in the order of the topics, with the untagged first", () => {
     expect(lists({
       "2026-12-26": "- [ ] African Daisy #buy\n- [ ] Renew licence\n- [ ] Cubic #learning\n- [ ] real #general",
       "2020-01-01": "#buy\n\n- [ ] Hydrangea\n- [x] done",
     }, ["learning", "buy", "general"])).toMatchObject({
-      open: [["learning", "Cubic #learning"], ["buy", "African Daisy #buy", "Hydrangea"], ["general", "real #general"], [UNTAGGED, "Renew licence"]],
+      open: [[UNTAGGED, "Renew licence"], ["learning", "Cubic #learning"], ["buy", "African Daisy #buy", "Hydrangea"], ["general", "real #general"]],
       done: [["buy", "done"]],
     });
   });

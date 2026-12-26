@@ -1,5 +1,5 @@
-// The Todos view: the open tasks of all daily notes as lists, one for each tag, and the
-// completed ones folded away below. Lists come from the tasks; nothing is stored here.
+// The Todos view: the open tasks of all daily notes, first those without a tag, then a list for
+// each tag, and the completed ones folded away below. Lists come from the tasks; nothing is stored here.
 import { todayKey } from "./dates";
 import type { NoteBlock } from "./blocks";
 import { button, h } from "./dom";
@@ -150,7 +150,7 @@ export class TodosView {
 
   private quickAdd(key: string, label: string): QuickAdd {
     let add = this.adds.get(key);
-    if (!add) this.adds.set(key, (add = new QuickAdd(key === UNTAGGED ? null : key, `Add to ${label}`, "+", `Add to ${label}…`)));
+    if (!add) this.adds.set(key, (add = new QuickAdd(key, `Add to ${label}`, "+", `Add to ${label}…`)));
     return add;
   }
 
@@ -166,20 +166,24 @@ export class TodosView {
     const tagOrder = this.visit ? mergeOrder(this.visit.order.filter((k) => k !== UNTAGGED), tags) : tags;
     const { open, done } = groupTasks(allTasks(), blocksOf, tagOrder);
     const now = open.map((l) => l.key);
-    this.visit ??= { order: now, navigable: now.length > 1 };
+    this.visit ??= { order: now, navigable: now.filter((k) => k !== UNTAGGED).length > 1 };
     this.visit.order = mergeOrder(this.visit.order, now);
 
-    // Tags can read like the two lists that aren't tags.
+    // A tag can read like the list that isn't one.
     const labels = tagLabels([...new Set([...this.visit.order, ...done.map((l) => l.key)])].filter((k) => k !== UNTAGGED));
     const label = (key: string) => {
-      if (key === UNTAGGED) return "General";
       const text = labels.get(key)!;
-      return text === "General" || text === "Completed" ? `${text} (${key})` : text;
+      return text === "Completed" ? `${text} (${key})` : text;
     };
     const tasks = new Map(open.map((l) => [l.key, l.tasks]));
     const sections: PageSection[] = this.visit.order.map((key) => {
-      const add = this.quickAdd(key, label(key));
       const entries = tasks.get(key) ?? [];
+      if (key === UNTAGGED) {
+        // Just below "Add task", which adds to it.
+        const after = entries.length ? [] : [h("p", { className: "hint" }, open.length ? "No open tasks without a tag." : "No open tasks.")];
+        return { key, label: "Tasks", isPlain: true, parts: [{ key, entries }], after };
+      }
+      const add = this.quickAdd(key, label(key));
       return {
         key,
         label: label(key),
@@ -195,7 +199,7 @@ export class TodosView {
         key: COMPLETED,
         label: "Completed",
         heading: this.doneToggle,
-        parts: this.showsDone ? done.map((l) => ({ key: DONE_PART + l.key, heading: label(l.key), entries: l.tasks })) : [],
+        parts: this.showsDone ? done.map((l) => ({ key: DONE_PART + l.key, heading: l.key === UNTAGGED ? undefined : label(l.key), entries: l.tasks })) : [],
       });
     }
     const nothing = done.length ? "No open tasks." : "No tasks yet. Add one here, or write “- [ ] something” in a daily note.";
