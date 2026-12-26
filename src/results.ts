@@ -1,10 +1,10 @@
-// Block lists: the topics view, the search dialog, and the rows of the Todos view.
-import { parseNote, UNTAGGED, type NoteBlock, type ParsedNote } from "./blocks";
+// Block lists: the search dialog, and the rows of the Todos view.
+import { parseNote, type NoteBlock, type ParsedNote } from "./blocks";
 import { shortDate } from "./dates";
 import { button, h } from "./dom";
 import { findBlocks, getNote, isIndexed, topics } from "./notes";
-import { renderBlock, tagLink, topicHash } from "./render";
-import { NO_FILTER, parseQuery, type Filter } from "./search";
+import { renderBlock, tagLink } from "./render";
+import { parseQuery, type Filter } from "./search";
 import { taskBox } from "./tasks";
 
 const PAGE = 50;
@@ -79,132 +79,6 @@ export function blockList(blocks: NoteBlock[], o: ListOptions): HTMLElement {
   };
   page(Math.max(o.pageSize ?? PAGE, o.pages.get(o.name) ?? 0));
   return h("div", { data: { list: o.name } }, list, more);
-}
-
-/** Tags offered at once; with more than this there is a field to find the others. */
-const MAX_CHIPS = 30;
-
-/** Links that select tags in a view, whose address is #view/tag,tag. */
-export class TagChips {
-  private chips = h("div", { className: "chips", attrs: { role: "group", "aria-label": "Filter by tag" } });
-  private find = h("input", { type: "search", placeholder: "Find a tag", className: "find-tag", attrs: { "aria-label": "Find a tag" } });
-  readonly el = h("div", {}, this.find, this.chips);
-  private counts: [string, number][] = [];
-  private selected: string[] = [];
-
-  constructor(private view: string) {
-    this.find.addEventListener("input", () => this.render());
-  }
-
-  update(counts: [string, number][], selected: string[]): void {
-    this.selected = selected;
-    this.counts = [...counts, ...selected.filter((t) => !counts.some(([c]) => c === t)).map((t): [string, number] => [t, 0])];
-    this.find.hidden = this.counts.length <= MAX_CHIPS;
-    this.chips.hidden = !this.counts.length;
-    this.render();
-  }
-
-  private render(): void {
-    const wanted = this.find.hidden ? "" : this.find.value.trim().toLowerCase().replace(/^#/, "");
-    const tags = this.counts.filter(([t]) => t.includes(wanted) || this.selected.includes(t));
-    // Selected tags always stay in reach.
-    const shown = tags.filter(([t], i) => i < MAX_CHIPS || this.selected.includes(t));
-    const chip = (next: string[], on: boolean, ...label: (string | Node)[]) =>
-      h("a", { className: "chip", href: topicHash(next, this.view), attrs: on ? { "aria-current": "true" } : {} }, ...label);
-    this.chips.replaceChildren(
-      chip([], !this.selected.length, "All"),
-      ...shown.map(([tag, n]) => {
-        const on = this.selected.includes(tag);
-        const next = on ? this.selected.filter((t) => t !== tag) : [...this.selected, tag];
-        return chip(next, on, tag === UNTAGGED ? "Untagged " : `#${tag} `, h("small", {}, String(n)));
-      }),
-      ...(tags.length > shown.length ? [h("span", { className: "hint" }, `${tags.length - shown.length} more`)] : []),
-    );
-  }
-}
-
-// ---------- topics ----------
-
-const TOPICS_PER_PAGE = 20;
-type Kind = "all" | "notes" | "tasks";
-const KINDS: [Kind, string][] = [["all", "Notes and tasks"], ["notes", "Notes only"], ["tasks", "Tasks only"]];
-const isKind = (b: NoteBlock, kind: Kind): boolean => kind === "all" || (b.checked !== null) === (kind === "tasks");
-
-export class TopicsView {
-  readonly el = h("div", { className: "topics", data: { tasks: "" } });
-  private selected: string[] = [];
-  private mode: Filter["tagMode"] = "any";
-  private kind: Kind = "all";
-  private pages = new Map<string, number>();
-  private chips = new TagChips("topics");
-  private kinds = h("select", { className: "quiet-select", attrs: { "aria-label": "Show" } }, ...KINDS.map(([value, label]) => h("option", { value }, label)));
-  private results = h("div");
-
-  constructor(private today: () => string, private open: (block: NoteBlock) => void) {
-    this.kinds.addEventListener("change", () => {
-      this.kind = this.kinds.value as Kind;
-      this.pages.clear();
-      this.render();
-    });
-    this.el.append(h("div", { className: "topics-head" }, this.chips.el, this.kinds), this.results);
-  }
-
-  show(tags: string[]): void {
-    if (tags.join() !== this.selected.join()) this.pages.clear();
-    this.selected = tags;
-    this.render();
-  }
-
-  render(): void {
-    const everything = topics();
-    const all = everything.map(([tag, blocks]): [string, NoteBlock[]] => [tag, blocks.filter((b) => isKind(b, this.kind))]).filter(([, blocks]) => blocks.length);
-    const list = (blocks: NoteBlock[], name: string, pageSize?: number) =>
-      blockList(blocks, { formatDate: (d) => shortDate(d, this.today()), open: this.open, pageSize, name, pages: this.pages });
-
-    this.chips.update(all.map(([tag, blocks]) => [tag, blocks.length]), this.selected);
-    // Only worth asking when there is something of both.
-    this.kinds.hidden = this.kind === "all" && !everything.some(([, blocks]) => blocks.some((b) => b.checked !== null));
-
-    if (!all.length && !this.selected.length && this.kind !== "all") {
-      this.results.replaceChildren(h("p", { className: "hint" }, this.kind === "tasks" ? "No tagged tasks." : "No tagged notes."));
-      return;
-    }
-    if (!all.length && !this.selected.length) {
-      this.results.replaceChildren(h("p", { className: "hint" },
-        isIndexed() ? "Add a #tag to a line and it will show up here. A tag on a line of its own covers everything below it." : "Reading your notes…"));
-      return;
-    }
-
-    if (this.selected.length) {
-      const found = findBlocks({ ...NO_FILTER, tags: this.selected, tagMode: this.mode }).filter((b) => isKind(b, this.kind));
-      const summary = h("p", { className: "summary" }, h("span", { attrs: { role: "status" } }, plural(found.length, "matching entry", "matching entries")));
-      if (this.selected.length > 1) {
-        summary.append(this.mode === "any" ? " with any of these tags" : " with all of these tags", button(this.mode === "any" ? "Require all" : "Allow any", () => {
-          this.mode = this.mode === "any" ? "all" : "any";
-          this.render();
-        }, "link"));
-      }
-      summary.append(h("a", { href: "#topics" }, "Clear filter"));
-      this.results.replaceChildren(
-        h("section", { className: "topic" }, h("h2", {}, this.selected.map((t) => `#${t}`).join(" ")), summary, list(found, "selected")));
-      return;
-    }
-
-    const sections = h("div");
-    const more = button("Show more topics", () => page(), "link");
-    let shown = 0;
-    const page = () => {
-      for (const [tag, blocks] of all.slice(shown, (shown += TOPICS_PER_PAGE))) {
-        sections.append(h("section", { className: "topic" },
-          h("h2", {}, h("a", { href: topicHash([tag]) }, `#${tag}`), h("small", {}, plural(blocks.length, "entry", "entries"))),
-          list(blocks, `#${tag}`, 5),
-        ));
-      }
-      more.hidden = shown >= all.length;
-    };
-    page();
-    this.results.replaceChildren(sections, more);
-  }
 }
 
 // ---------- search ----------

@@ -6,7 +6,7 @@ import { ExportDialog, lastDays, wholeNotes } from "./exportDialog";
 import { button, h } from "./dom";
 import { initNotes, noteDates, onChange, reload } from "./notes";
 import { copyWithFeedback, type SaveStatus } from "./noteView";
-import { SearchDialog, TopicsView } from "./results";
+import { SearchDialog } from "./results";
 import { Scratchpad } from "./scratchpad/panel";
 import { inRange } from "./search";
 import { SCRATCHPAD } from "./storage";
@@ -14,6 +14,7 @@ import { getToken, push, setToken, sync, type SyncResult, type SyncState } from 
 import { connectTasks } from "./tasks";
 import { Timeline } from "./timeline";
 import { TodosView } from "./todos";
+import { TopicsView } from "./topics";
 import "./style.css";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -58,7 +59,7 @@ const timeline = new Timeline({
   onFilter: (filter) => go(filter ? `#timeline/${filter}` : "#timeline"),
 });
 const today = () => timeline.today;
-const topicsView = new TopicsView(today, openBlock);
+const topicsView = new TopicsView(today, (date) => openDate(date), openBlock);
 const todosView = new TodosView(today, openBlock);
 connectTasks({ flushNotes: () => timeline.flush(), onSaved: saved, onProblem: showProblem });
 const search = new SearchDialog(today, openBlock, () => exportDialog.show("results"));
@@ -98,7 +99,7 @@ let currentHash = "";
 const scrollPositions = new Map<string, number>();
 history.scrollRestoration = "manual"; // done below, per view and filter
 
-/** Views live in the URL hash (#timeline/week, #topics/a,b, #todos/a) so Back returns to the same place. */
+/** Views live in the URL hash (#timeline/week, #topics, #todos/a) so Back returns to the same place. */
 function applyHash(): void {
   // Links from when the weekly view was separate.
   const weekly = /^#weekly(?:\/(.+))?$/.exec(location.hash);
@@ -108,6 +109,10 @@ function applyHash(): void {
   const next: ViewName = name === "topics" || name === "todos" ? name : "timeline";
   if (current) scrollPositions.set(currentHash, window.scrollY);
   const switched = current !== next;
+  // #topics/tag points at a place on the page, not at another page: go there, and leave
+  // #topics in the history, so that Back returns to wherever the reader was by then.
+  const topic = next === "topics" && arg ? safeDecode(arg.split(",")[0]) : null;
+  if (topic !== null) history.replaceState(null, "", "#topics");
   const moved = currentHash !== location.hash;
   current = next;
   currentHash = location.hash;
@@ -118,16 +123,20 @@ function applyHash(): void {
     } else a.removeAttribute("aria-current");
   }
 
-  if (next !== "timeline") {
-    const view = next === "topics" ? topicsView : todosView;
-    timeline.leave();
-    view.show(arg ? arg.split(",").map(safeDecode) : []);
-    page.replaceChildren(view.el);
-  } else {
+  if (next === "timeline") {
     if (switched) page.replaceChildren(timeline.el);
     timeline.setFilter(safeDecode(arg));
+  } else {
+    timeline.leave();
+    if (next === "topics") topicsView.render();
+    else todosView.show(arg ? arg.split(",").map(safeDecode) : []);
+    if (switched) page.replaceChildren(next === "topics" ? topicsView.el : todosView.el);
   }
   if (switched || moved) window.scrollTo({ top: scrollPositions.get(currentHash) ?? 0 });
+  if (next === "topics") {
+    topicsView.resume();
+    if (topic !== null) topicsView.goTo(topic);
+  }
 }
 
 function safeDecode(s: string): string {

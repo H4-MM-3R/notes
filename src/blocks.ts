@@ -37,7 +37,7 @@ export interface Range {
   start: number;
   end: number;
 }
-interface TagRange extends Range {
+export interface TagRange extends Range {
   tag: string;
 }
 

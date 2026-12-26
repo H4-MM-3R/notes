@@ -5,13 +5,12 @@ import { inlineRun, parseNote, type NoteBlock, type ParsedNote, type Range } fro
 import { h } from "./dom";
 import { findHits } from "./search";
 import { taskBox } from "./tasks";
+import { hiddenRanges } from "./topicSections";
 
 const SAFE_URL = /^(?:https?:|mailto:|tel:)/i;
 
-export const topicHash = (tags: string[], view = "topics"): string => (tags.length ? `#${view}/${tags.map(encodeURIComponent).join(",")}` : `#${view}`);
-
 export const tagLink = (tag: string, label: Node | string): HTMLElement =>
-  h("a", { className: "tag", href: topicHash([tag]) }, label);
+  h("a", { className: "tag", href: `#topics/${encodeURIComponent(tag)}` }, label);
 
 const safeLink = (href: string): HTMLElement =>
   SAFE_URL.test(href) ? h("a", { href, target: "_blank", rel: "noopener noreferrer" }) : h("span");
@@ -22,6 +21,7 @@ class InlineRenderer {
     private pos: number,
     private tags: (Range & { tag: string })[],
     private hits: Range[],
+    private hidden: Range[] = [],
   ) {}
 
   private marked(text: string, from: number): Node {
@@ -40,8 +40,19 @@ class InlineRenderer {
   }
 
   text(parent: Node, text: string): void {
-    const start = this.pos;
-    const end = (this.pos += text.length);
+    const from = this.pos;
+    const to = (this.pos += text.length);
+    let at = from;
+    for (const r of this.hidden) {
+      if (r.end <= at || r.start >= to) continue;
+      if (r.start > at) this.visible(parent, text.slice(at - from, r.start - from), at);
+      at = Math.min(r.end, to);
+    }
+    if (at < to) this.visible(parent, text.slice(at - from), at);
+  }
+
+  private visible(parent: Node, text: string, start: number): void {
+    const end = start + text.length;
     let at = start;
     const upTo = (stop: number) => this.marked(text.slice(at - start, stop - start), at);
     for (const t of this.tags) {
@@ -69,7 +80,7 @@ class InlineRenderer {
       }
       flush();
       if (t.type === "br") {
-        parent.appendChild(h("br"));
+        if (!this.hidden.some((r) => r.start <= this.pos && r.end > this.pos)) parent.appendChild(h("br"));
         this.pos++;
       } else if (run) {
         const el = t.type === "codespan" ? h("code") : t.type === "image" ? safeLink((t as Tokens.Image).href) : h("span");
@@ -92,10 +103,10 @@ class InlineRenderer {
   }
 }
 
-function fillLeaf(el: HTMLElement, token: object, note: ParsedNote, terms: string[]): HTMLElement {
+function fillLeaf(el: HTMLElement, token: object, note: ParsedNote, terms: string[], hidden: Range[] = []): HTMLElement {
   const leaf = note.leaves.get(token)!;
   const text = note.blocks[leaf.block].text;
-  const inline = new InlineRenderer(leaf.start, note.tagRanges[leaf.block], findHits(text, terms));
+  const inline = new InlineRenderer(leaf.start, note.tagRanges[leaf.block], findHits(text, terms), hidden);
   const t = token as Tokens.Generic;
   if (t.type === "code" || (!t.tokens && t.type !== "text")) inline.text(el, t.type === "code" ? t.text : t.raw.trimEnd());
   else inline.tokens(el, t.tokens ?? [t as Token]);
@@ -181,9 +192,18 @@ export function renderNote(markdown: string, date = ""): DocumentFragment {
 
 const SNIPPET = 320;
 
-/** One block's own content for result lists. With search terms: highlighted, and cut to the hit. */
-export function renderBlock(note: ParsedNote, block: NoteBlock, terms: string[]): HTMLElement {
+/**
+ * One block's own content for lists. With search terms: highlighted, and cut to the hit.
+ * Listed under a topic, its tag isn't repeated.
+ */
+export function renderBlock(note: ParsedNote, block: NoteBlock, terms: string[], topic?: string): HTMLElement {
   const el = h("div", { className: "entry-text" });
+  if (topic !== undefined && block.type === "table") {
+    const token = [...note.owner].find(([, index]) => index === block.index)![0] as Token;
+    renderBlocks(el, [token], note);
+    return el;
+  }
+  const hidden = topic === undefined ? [] : hiddenRanges(block.text, note.tagRanges[block.index], topic);
   if (terms.length && block.text.length > SNIPPET) {
     // Long blocks: show the part around the first hit instead.
     const first = findHits(block.text, terms)[0]?.start ?? 0;
@@ -197,11 +217,13 @@ export function renderBlock(note: ParsedNote, block: NoteBlock, terms: string[])
     if (from + SNIPPET < block.text.length) el.append("…");
     return el;
   }
-  for (const [token, leaf] of note.leaves) {
-    if (leaf.block !== block.index) continue;
+  const leaves = [...note.leaves].filter(([, leaf]) => leaf.block === block.index);
+  for (const [i, [token, { start }]] of leaves.entries()) {
+    const end = leaves[i + 1]?.[1].start ?? block.text.length;
+    if (hidden.some((r) => r.start <= start && r.end >= end - 1 && end > start)) continue; // only its tag
     if (el.hasChildNodes()) el.append(block.type === "table" ? " · " : h("br"));
-    if (block.type === "code") el.append(h("pre", {}, fillLeaf(h("code"), token, note, terms)));
-    else fillLeaf(el, token, note, terms);
+    if (block.type === "code") el.append(h("pre", {}, fillLeaf(h("code"), token, note, terms, hidden)));
+    else fillLeaf(el, token, note, terms, hidden);
   }
   return el;
 }

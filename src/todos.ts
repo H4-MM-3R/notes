@@ -3,10 +3,52 @@ import { UNTAGGED, type NoteBlock } from "./blocks";
 import { shortDate, todayKey } from "./dates";
 import { button, h } from "./dom";
 import { isIndexed } from "./notes";
-import { blockList, TagChips } from "./results";
+import { blockList } from "./results";
 import { allTasks, createTask } from "./tasks";
 
 const DONE_KEY = "notes-todos-completed";
+
+/** Tags offered at once; with more than this there is a field to find the others. */
+const MAX_CHIPS = 30;
+
+/** Links that select tags. The address of a selection is #todos/tag,tag. */
+class TagChips {
+  private chips = h("div", { className: "chips", attrs: { role: "group", "aria-label": "Filter by tag" } });
+  private find = h("input", { type: "search", placeholder: "Find a tag", className: "find-tag", attrs: { "aria-label": "Find a tag" } });
+  readonly el = h("div", {}, this.find, this.chips);
+  private counts: [string, number][] = [];
+  private selected: string[] = [];
+
+  constructor() {
+    this.find.addEventListener("input", () => this.render());
+  }
+
+  update(counts: [string, number][], selected: string[]): void {
+    this.selected = selected;
+    this.counts = [...counts, ...selected.filter((t) => !counts.some(([c]) => c === t)).map((t): [string, number] => [t, 0])];
+    this.find.hidden = this.counts.length <= MAX_CHIPS;
+    this.chips.hidden = !this.counts.length;
+    this.render();
+  }
+
+  private render(): void {
+    const wanted = this.find.hidden ? "" : this.find.value.trim().toLowerCase().replace(/^#/, "");
+    const tags = this.counts.filter(([t]) => t.includes(wanted) || this.selected.includes(t));
+    // Selected tags always stay in reach.
+    const shown = tags.filter(([t], i) => i < MAX_CHIPS || this.selected.includes(t));
+    const chip = (next: string[], on: boolean, ...label: (string | Node)[]) =>
+      h("a", { className: "chip", href: next.length ? `#todos/${next.map(encodeURIComponent).join(",")}` : "#todos", attrs: on ? { "aria-current": "true" } : {} }, ...label);
+    this.chips.replaceChildren(
+      chip([], !this.selected.length, "All"),
+      ...shown.map(([tag, n]) => {
+        const on = this.selected.includes(tag);
+        const next = on ? this.selected.filter((t) => t !== tag) : [...this.selected, tag];
+        return chip(next, on, tag === UNTAGGED ? "Untagged " : `#${tag} `, h("small", {}, String(n)));
+      }),
+      ...(tags.length > shown.length ? [h("span", { className: "hint" }, `${tags.length - shown.length} more`)] : []),
+    );
+  }
+}
 
 export class TodosView {
   readonly el = h("div", { className: "todos", data: { tasks: "" } });
@@ -14,7 +56,7 @@ export class TodosView {
   private oldestFirst = false;
   /** How far each list was paged, so checking a task doesn't fold the list up again. */
   private pages = new Map<string, number>();
-  private chips = new TagChips("todos");
+  private chips = new TagChips();
   private count = h("span", { className: "muted", attrs: { role: "status" } });
   private order = button("", () => {
     this.oldestFirst = !this.oldestFirst;

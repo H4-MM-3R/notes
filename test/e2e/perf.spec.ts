@@ -111,7 +111,12 @@ test("stays responsive with ten years of notes", async ({ page }) => {
     select.dispatchEvent(new Event("change"));
   });
   await time("open the topics view", 500, 1, () => document.querySelector<HTMLElement>('[data-view="topics"]')!.click());
-  await time("filter topics by one tag", 500, 1, () => document.querySelectorAll<HTMLElement>(".chip")[1].click());
+  await time("jump to the last topic", 800, 1, () => [...document.querySelectorAll<HTMLElement>(".topic-nav a")].at(-1)!.click());
+  await time("scroll through topics", 200, 20, () => window.scrollBy({ top: -900, behavior: "instant" }));
+  await time("check a task in topics", 800, 5, () => {
+    [...document.querySelectorAll<HTMLElement>(".topics input")].find((i) => i.getBoundingClientRect().top > 100)!.click();
+  });
+  report["drawn of all topic entries"] = await page.evaluate(() => `${document.querySelectorAll(".topic-entry").length} drawn`);
   await time("open the todos view", 500, 1, () => document.querySelector<HTMLElement>('[data-view="todos"]')!.click());
   report["open tasks"] = (await page.locator(".todos-head .muted").textContent())!;
   await time("check a task in todos", 500, 10, () => document.querySelector<HTMLElement>(".todos [data-list=open] input")!.click());

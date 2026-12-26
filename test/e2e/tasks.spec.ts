@@ -18,9 +18,8 @@ test("one task, checked and reopened from every view", async ({ page }) => {
   await expect(note(page, "2026-12-24").getByRole("checkbox")).toHaveCount(2);
 
   await go(page, "topics");
-  await expect(page.locator(".chip")).toHaveText(["All", "#learning 3"]);
   await expect(page.locator(".entry-text")).toHaveText(["TCP congestion control regulates network traffic.", "Understand TCP Cubic.", "Study DNS resolution."]);
-  await expect(page.locator(".entry").first().getByRole("checkbox")).toHaveCount(0);
+  await expect(page.locator(".topic-entry").first().getByRole("checkbox")).toHaveCount(0);
   await box(page, "Understand TCP Cubic.").check();
   await expect(page).toHaveURL(/#topics$/); // no navigation
   expect(await storedText(page, "2026-12-24")).toBe(LEARNING.replace("[ ]", "[x]"));
@@ -68,15 +67,6 @@ test("todos shows open tasks of every date, filters them and leads to the source
   const target = note(page, "2024-02-29").locator("li", { hasText: "Untagged and old" });
   await expect(target).toHaveClass(/flash/);
   await expect(target).toBeInViewport();
-});
-
-test("topics can show only notes or only tasks", async ({ page }) => {
-  await open(page, NOTES, "#topics/project");
-  await expect(page.locator(".entry")).toHaveCount(2);
-  await page.getByRole("combobox", { name: "Show" }).selectOption("Tasks only");
-  await expect(page.locator(".entry-text")).toHaveText("Build a DNS resolver. #project");
-  await page.getByRole("combobox", { name: "Show" }).selectOption("Notes only");
-  await expect(page.locator(".entry-text")).toHaveText("A plain line. #project");
 });
 
 test("focus stays useful when tasks move", async ({ page }) => {

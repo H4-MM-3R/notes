@@ -237,10 +237,9 @@ function richEditor({ parent, text, label, placeholder, onUpdate, extensions = [
     onUpdate,
     // If the note changed while the focus was elsewhere, the browser has no cursor here any
     // more and typing would go nowhere.
-    onFocus: ({ editor }) =>
-      setTimeout(() => {
-        if (!editor.isDestroyed && editor.view.hasFocus() && !editor.view.dom.contains(getSelection()?.anchorNode ?? null)) editor.view.focus();
-      }),
+    onFocus: ({ editor }) => {
+      if (!editor.view.dom.contains(getSelection()?.anchorNode ?? null)) editor.view.focus();
+    },
   });
   // The editor respells some markdown. If the document is back to where it started, return
   // the original source so opening, typing and undoing never rewrites a note.

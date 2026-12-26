@@ -6,18 +6,18 @@ const box = async (page: Page, date: string, inner = "") => (await note(page, da
 
 const LONG = `https://example.com/${"long-path/".repeat(20)}\n\n\`\`\`\n${"wide ".repeat(60)}\n\`\`\``;
 
-test("fits the screen in both themes, at the same width in both views", async ({ page }) => {
+test("fits the screen in both themes, with the text in the same place in every view", async ({ page }) => {
   await open(page, { ...SAMPLE, "2026-12-23": LONG });
   expect((await page.locator(".toolbar").boundingBox())!.height).toBeLessThan(57);
   for (const b of await page.locator(".actions > button").all()) await expect(b).toBeInViewport({ ratio: 1 });
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
-    const widths = [];
+    const widths: number[] = [];
     for (const view of ["timeline", "topics", "todos"]) {
       await page.locator(`[data-view="${view}"]`).click();
       expect(await overflow(page)).toBeLessThanOrEqual(0);
-      const main = (await page.locator("#view").boundingBox())!;
-      widths.push([main.x, main.width]);
+      // Where the text starts; the table of contents stands beside it.
+      widths.push((await page.locator({ timeline: ".note", topics: ".topic", todos: ".todos" }[view]!).first().boundingBox())!.x);
     }
     expect(widths[1]).toEqual(widths[0]);
     expect(widths[2]).toEqual(widths[0]);

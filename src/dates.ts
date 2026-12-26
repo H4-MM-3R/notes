@@ -26,7 +26,7 @@ export function addDays(key: string, n: number): string {
 /** Monday of the week containing `key`. */
 export const weekStart = (key: string): string => addDays(key, -((parseKey(key).getDay() + 6) % 7));
 
-const yearOf = (key: string): string => key.slice(0, 4);
+export const yearOf = (key: string): string => key.slice(0, 4);
 export const monthOf = (key: string): string => key.slice(0, 7);
 
 const monthFormat = new Intl.DateTimeFormat(undefined, { month: "long" });

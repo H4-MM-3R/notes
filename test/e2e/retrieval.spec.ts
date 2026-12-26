@@ -3,30 +3,19 @@ import { expect, note, open, SAMPLE, storedText, test, TODAY } from "./helpers";
 
 const clip = (page: import("@playwright/test").Page) => page.evaluate(() => navigator.clipboard.readText());
 
-test("a tag in a note opens its topic, and an entry leads back to the block", async ({ page }) => {
+test("a tag in a note leads to its topic, and an entry back to the block", async ({ page }) => {
   await open(page, SAMPLE);
   await note(page, "2026-12-22").getByRole("link", { name: "#learning" }).click();
-  await expect(page).toHaveURL(/#topics\/learning$/);
-  await expect(page.locator(".topics .summary")).toContainText("2 matching entries");
-  await expect(page.locator(".entry .source")).toHaveText(["22 Dec", "5 Oct"]);
-  await page.locator(".entry .source").nth(1).click(); // inside a collapsed month
+  await expect(page).toHaveURL(/#topics$/);
+  const learning = page.getByRole("region", { name: "Learning" });
+  await expect(learning.locator(".source")).toHaveText(["22 Dec", "5 Oct"]);
+  const entry = learning.locator(".topic-entry").nth(1);
+  await entry.hover();
+  await entry.getByRole("button", { name: /^Open in its note/ }).click(); // inside a collapsed month
   await expect(note(page, "2026-10-05").locator("[data-block]")).toBeInViewport();
   await expect(note(page, "2026-10-05").locator("[data-block]")).toHaveClass(/flash/);
   await page.goBack();
-  await expect(page.locator(".entry")).toHaveCount(2);
-});
-
-test("topics combine, show parents and clear", async ({ page }) => {
-  await open(page, { ...SAMPLE, "2026-12-21": "both #project #read" }, "#topics");
-  await expect(page.locator(".topic h2 a")).toHaveText(["#learning", "#project", "#read"]);
-  await expect(page.locator(".entry", { hasText: "DNS resolver" }).locator(".context")).toHaveText("Networking ›");
-  await page.locator(".chip", { hasText: "#project" }).click();
-  await page.locator(".chip", { hasText: "#read" }).click();
-  await expect(page.locator(".entry")).toHaveCount(3);
-  await page.getByRole("button", { name: "Require all" }).click();
-  await expect(page.locator(".entry")).toHaveCount(1);
-  await page.getByRole("link", { name: "Clear filter" }).click();
-  await expect(page.locator(".topic")).toHaveCount(3);
+  await expect(learning).toBeVisible();
 });
 
 test("topics and search follow edits and deletions", async ({ page }) => {
@@ -35,7 +24,7 @@ test("topics and search follow edits and deletions", async ({ page }) => {
   await page.keyboard.press("End");
   await page.keyboard.type(" #two");
   await page.locator('[data-view="topics"]').click();
-  await expect(page.locator(".chip")).toHaveText(["All", "#one 1", "#two 1"]);
+  await expect(page.locator(".topic > h2")).toHaveText(["One", "Two"]);
   await page.locator('[data-view="timeline"]').click();
   await note(page, "2026-12-22").getByText("alpha").click();
   await page.keyboard.press("Control+a");
@@ -45,7 +34,7 @@ test("topics and search follow edits and deletions", async ({ page }) => {
   await expect(page.getByText("Nothing matches.")).toBeVisible();
   await page.keyboard.press("Escape");
   await page.locator('[data-view="topics"]').click();
-  await expect(page.locator(".chips")).toBeHidden();
+  await expect(page.getByText("No topics yet.")).toBeVisible();
 });
 
 test("search highlights, filters and opens a collapsed note", async ({ page }) => {
@@ -130,27 +119,8 @@ test("a tag on its own line covers what follows, and isn't a result itself", asy
     "2026-12-24": "#hello\n\nits the same hello message but from past",
     "2026-12-23": "#lonely",
   }, "#topics");
-  await expect(page.locator(".chip")).toHaveText(["All", "#hello 3", "#hi 1"]);
-  await page.locator(".chip", { hasText: "#hello" }).click();
-  await expect(page.locator(".entry-text")).toHaveText(["its just a hello message #hello", "hello", "its the same hello message but from past"]);
-  await page.locator(".entry").nth(2).click();
-  await expect(note(page, "2026-12-24").getByText("from past")).toHaveClass(/flash/);
-  await expect(page.locator(".tiptap")).toHaveCount(0); // reading, not editing
-  await page.locator('[data-view="topics"]').click(); // the tab returns to the selection
-  await expect(page.locator(".entry")).toHaveCount(3);
-});
-
-test("many tags stay manageable, long blocks fold", async ({ page }) => {
-  const tags = Array.from({ length: 80 }, (_, i) => `line ${i} #tag${String(i).padStart(2, "0")}`).join("\n\n");
-  await open(page, { "2026-12-22": tags, "2026-12-21": `#long\n\n${"many words ".repeat(120)}` }, "#topics");
-  await expect(page.locator(".chip")).toHaveCount(31);
-  await page.getByRole("searchbox", { name: "Find a tag" }).fill("tag77");
-  await page.locator(".chip", { hasText: "#tag77" }).click();
-  await expect(page.locator(".entry")).toHaveCount(1);
-  await page.getByRole("searchbox", { name: "Find a tag" }).fill("long");
-  await page.locator(".chip", { hasText: "#long" }).click();
-  await page.getByRole("button", { name: "Show all" }).click();
-  await expect(page.getByRole("button", { name: "Show less" })).toBeVisible();
+  await expect(page.locator(".topic > h2")).toHaveText(["Hello", "Hi"]); // and no "Lonely"
+  await expect(page.getByRole("region", { name: "Hello" }).locator(".entry-text")).toHaveText(["its just a hello message", "hello", "its the same hello message but from past"]);
 });
 
 test("search comes back with its terms and position", async ({ page }) => {
