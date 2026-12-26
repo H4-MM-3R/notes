@@ -2,9 +2,16 @@ import type { NoteBlock } from "./blocks";
 import { Calendar } from "./calendar";
 import { buildExport } from "./export";
 import { ContextDialog } from "./contextDialog";
+import { lastEditor } from "./editorCommands";
 import { ExportDialog, lastDays, wholeNotes } from "./exportDialog";
 import { button, h } from "./dom";
 import { initNotes, noteDates, onChange, reload } from "./notes";
+import { showFormatBar } from "./formatBar";
+import { appCommands } from "./keymaps/commands";
+import { listenForKeys, placeOf } from "./keymaps/dispatcher";
+import { Keymap, KEYMAP_KEY, type Place } from "./keymaps/keymap";
+import { KeymapDialog, showHints } from "./keymaps/settings";
+import "./keymaps/keymaps.css";
 import { copyWithFeedback, type SaveStatus } from "./noteView";
 import { SearchDialog } from "./results";
 import { Scratchpad } from "./scratchpad/panel";
@@ -188,58 +195,92 @@ window.addEventListener("hashchange", applyHash);
 
 // ---------- toolbar and shortcuts ----------
 
-const menu = $("menu");
-$("today-btn").addEventListener("click", () => {
-  menu.hidePopover();
-  openToday();
-});
-$("search-btn").addEventListener("click", () => search.show());
-scratchpadBtn.addEventListener("click", () => scratchpad.toggle());
-$("export-btn").addEventListener("click", () => {
-  menu.hidePopover();
+function goToToday(): void {
+  if (current !== "timeline" || !timeline.includes(today())) go("#timeline");
+  timeline.goTo(today());
+}
+
+function openSearch(): void {
+  timeline.flush();
+  search.show();
+}
+
+function toggleScratchpad(): void {
+  document.querySelector<HTMLDialogElement>("dialog[open]")?.close(); // it would cover the scratchpad
+  scratchpad.toggle();
+}
+
+function openExport(): void {
   timeline.flush();
   exportDialog.show();
-});
-
-$("context-btn").addEventListener("click", () => {
-  menu.hidePopover();
-  contextDialog.show();
-});
+}
 
 // Copy the last AGENT_DAYS days of notes as one compact block to paste into Claude.
 const AGENT_DAYS = 30;
 
-copyAgentBtn.addEventListener("click", () => {
+function recentNotes(): { markdown: string; count: number } {
   timeline.flush(); // include edits still in the debounce window
   const { from, to } = lastDays(today(), AGENT_DAYS);
-  const { markdown, count } = buildExport(wholeNotes(noteDates().filter((d) => inRange(d, from, to))), {
+  return buildExport(wholeNotes(noteDates().filter((d) => inRange(d, from, to))), {
     from,
     to,
     newestFirst: true,
     intro: "My daily scratch notes (mostly links and keywords I saved to check or remember), newest first.",
   });
-  void copyWithFeedback(copyAgentBtn, markdown, `Copied ${count}d`);
-});
+}
 
-document.addEventListener("keydown", (e) => {
-  // By position: with Shift the key is ">" on some layouts and ":" on others.
-  if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === "Period") {
-    e.preventDefault();
-    if (e.repeat) return;
-    document.querySelector<HTMLDialogElement>("dialog[open]")?.close(); // it would cover the scratchpad
-    scratchpad.toggle();
-    return;
-  }
-  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || document.querySelector("dialog[open]")) return;
-  if (e.key.toLowerCase() === "k") {
-    e.preventDefault();
-    timeline.flush();
-    search.show();
-  } else if (e.key === "Enter" && !(e.target as Element).closest("[contenteditable=true], textarea, input")) {
-    // Inside an editor this inserts a line break.
-    e.preventDefault();
-    openToday();
-  }
+const keymap = new Keymap(appCommands({
+  timeline, todos: todosView, scratchpad, search, calendar,
+  sections: () => (current === "topics" || current === "todos" ? sectionView[current].page : null),
+  showView: (view) => {
+    // The tab knows the filter it was left with.
+    if (current !== view) go(document.querySelector(`#views [data-view=${view}]`)!.getAttribute("href")!);
+  },
+  goToToday,
+  writeToday: openToday,
+  openSearch,
+  toggleScratchpad,
+  openKeymaps: () => keymapDialog.show(),
+  copyRecent() {
+    const { markdown, count } = recentNotes();
+    navigator.clipboard.writeText(markdown).then(() => notify(`Copied ${count} ${count === 1 ? "day" : "days"}.`), () => notify("Could not copy."));
+  },
+  openExport,
+  openContextAccess: () => contextDialog.show(),
+  syncNow,
+  notify,
+}));
+
+const placeNow = (target: Element | null): Place => placeOf(target, current ?? "timeline");
+/** For the shortcuts window: opened from a menu, it still knows about the text before that. */
+const keymapDialog = new KeymapDialog(keymap, () => {
+  const editor = document.activeElement?.closest(".toolbar") ? lastEditor() : null;
+  return placeNow(editor ? editor.view.dom : document.activeElement);
+});
+document.body.append(keymapDialog.el);
+listenForKeys(keymap, () => current ?? "timeline");
+keymap.onChange(() => showHints(keymap));
+showHints(keymap);
+window.addEventListener("storage", (e) => {
+  if (e.key === KEYMAP_KEY || e.key === null) keymap.load(); // changed in another tab
+});
+showFormatBar();
+
+const menu = $("menu");
+const fromMenu = (id: string, run: () => void) =>
+  $(id).addEventListener("click", () => {
+    menu.hidePopover();
+    run();
+  });
+fromMenu("today-btn", openToday);
+fromMenu("export-btn", openExport);
+fromMenu("context-btn", () => contextDialog.show());
+fromMenu("keymaps-btn", () => keymapDialog.show());
+$("search-btn").addEventListener("click", openSearch);
+scratchpadBtn.addEventListener("click", toggleScratchpad);
+copyAgentBtn.addEventListener("click", () => {
+  const { markdown, count } = recentNotes();
+  void copyWithFeedback(copyAgentBtn, markdown, `Copied ${count}d`);
 });
 
 // ---------- saving when the page goes away ----------
@@ -297,14 +338,16 @@ async function runSync(full = false): Promise<void> {
   showStatus();
 }
 
-syncBtn.addEventListener("click", () => {
+function syncNow(): void {
   if (!getToken() || syncBtn.textContent === SYNC_LABEL.locked) {
     const token = window.prompt("Sync token (the NOTES_TOKEN you set in Vercel):");
     if (!token) return;
     setToken(token.trim());
   }
   void runSync(true);
-});
+}
+
+syncBtn.addEventListener("click", syncNow);
 
 let lastWake = 0;
 

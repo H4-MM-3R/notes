@@ -13,11 +13,7 @@ export class Calendar {
   constructor(private today: () => string, private pick: (date: string) => void) {
     this.month = today();
     const step = (text: string, name: string, months: number) => {
-      const b = button(text, () => {
-        const d = parseKey(this.month);
-        this.month = dateKey(new Date(d.getFullYear(), d.getMonth() + months, 1));
-        this.render();
-      });
+      const b = button(text, () => this.step(months));
       b.setAttribute("aria-label", name);
       return b;
     };
@@ -33,6 +29,17 @@ export class Calendar {
     this.el.addEventListener("beforetoggle", (e) => {
       if ((e as ToggleEvent).newState === "open") this.render();
     });
+  }
+
+  open(): void {
+    this.el.showPopover();
+    this.grid.querySelector<HTMLElement>(".selected, .today")?.focus();
+  }
+
+  step(months: number): void {
+    const d = parseKey(this.month);
+    this.month = dateKey(new Date(d.getFullYear(), d.getMonth() + months, 1));
+    this.render();
   }
 
   private choose(date: string): void {

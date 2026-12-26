@@ -34,8 +34,10 @@ export function reconcile(parent: Element, wanted: Element[]): void {
   });
 }
 
-export function downloadMarkdown(filename: string, markdown: string): void {
-  const url = URL.createObjectURL(new Blob([markdown], { type: "text/markdown" }));
+export function download(filename: string, text: string, type: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type }));
   h("a", { href: url, download: filename }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+export const downloadMarkdown = (filename: string, markdown: string): void => download(filename, markdown, "text/markdown");

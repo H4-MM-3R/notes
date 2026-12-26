@@ -130,3 +130,20 @@ test("tags are purple and links blue, in previews and while editing", async ({ p
   }
   await expect(editorOf(page, "2026-12-22")).toBeFocused();
 });
+
+test("while writing by touch, formatting buttons are there and work", async ({ page }, info) => {
+  await open(page);
+  await editorOf(page, TODAY).click();
+  await page.keyboard.type("words");
+  const bar = page.getByRole("toolbar", { name: "Formatting" });
+  if (info.project.name !== "mobile") return expect(bar).toHaveCount(0);
+  await expect(bar).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Control+a");
+  await bar.getByRole("button", { name: "Bold" }).tap();
+  await expect(editorOf(page, TODAY).locator("strong")).toHaveText("words");
+  await expect(editorOf(page, TODAY)).toBeFocused();
+  const status = (await page.locator("#save-status").boundingBox())!;
+  expect(status.y + status.height).toBeLessThan((await bar.boundingBox())!.y);
+  await page.keyboard.press("Escape");
+  await expect(bar).toBeHidden();
+});

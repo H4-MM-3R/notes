@@ -125,6 +125,15 @@ export class SearchDialog {
       this.run();
       if (this.found.length) this.pick(this.found[0]);
     });
+    // Up and Down go through the results and back to the search field.
+    this.el.addEventListener("keydown", (e) => {
+      const by = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+      const stops = [this.input, ...this.results.querySelectorAll<HTMLElement>(".source")];
+      const at = stops.indexOf(e.target as HTMLInputElement);
+      if (!by || at < 0 || !stops[at + by]) return;
+      e.preventDefault();
+      stops[at + by].focus();
+    });
     this.el.addEventListener("click", (e) => {
       // The backdrop, or a tag that leads to the topics view.
       if (e.target === this.el || (e.target as Element).closest("a.tag")) this.el.close();

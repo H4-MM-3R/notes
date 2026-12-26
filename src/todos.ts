@@ -43,6 +43,10 @@ class QuickAdd {
 
   private toggle(): void {
     if (!this.form.hidden) return this.closeIfEmpty();
+    this.open();
+  }
+
+  open(): void {
     this.form.hidden = false;
     this.button.setAttribute("aria-expanded", "true");
     this.input.focus();
@@ -69,10 +73,7 @@ export class TodosView {
    * of contents doesn't come or go, so checking a task never moves the page.
    */
   private visit: { order: string[]; navigable: boolean } | null = null;
-  private doneToggle = button("Completed", () => {
-    this.showDone(!this.showsDone);
-    this.render();
-  }, "completed-toggle");
+  private doneToggle = button("Completed", () => this.toggleDone(), "completed-toggle");
 
   constructor(open: (block: NoteBlock) => void, private onCompleted: (undo: () => void) => void) {
     this.page = new SectionPage({
@@ -95,6 +96,36 @@ export class TodosView {
         this.render();
       },
     });
+  }
+
+  /** Open the field of the list being read, or the general one. */
+  openAdd(): void {
+    const key = this.page.activeKey;
+    (this.visit?.order.includes(key!) ? this.adds.get(key!)! : this.add).open();
+  }
+
+  /** Open the general field, wherever it is. */
+  openGeneralAdd(): void {
+    this.add.open();
+  }
+
+  toggleDone(): void {
+    this.showDone(!this.showsDone);
+    this.render();
+  }
+
+  /** Focus the checkbox `by` places further, starting from the list being read. */
+  stepTask(by: 1 | -1): void {
+    const boxes = [...this.page.el.querySelectorAll<HTMLElement>("input[data-task]")];
+    const at = boxes.indexOf(document.activeElement as HTMLElement);
+    const list = this.page.el.querySelector(`[data-list=${CSS.escape(this.page.activeKey ?? "")}] input[data-task]`);
+    const next = at < 0 ? (list ?? boxes[0]) : boxes[at + by];
+    (next as HTMLElement | undefined)?.focus();
+  }
+
+  /** The button that opens the note of the task with the focus. */
+  get focusedSource(): HTMLElement | null {
+    return document.activeElement?.closest(".todos .list-entry")?.querySelector(".to-source") ?? null;
   }
 
   private changed(task: TaskReference, done: boolean): void {

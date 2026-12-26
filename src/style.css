@@ -401,3 +401,8 @@ dialog label { display: inline-flex; align-items: center; gap: 6px; font-size: 0
 @media (prefers-reduced-motion: reduce) {
   .flash { animation: none; outline: 2px solid var(--accent); }
 }
+
+/* Beside a table of contents, the sheet is only opened by keyboard. */
+@media (min-width: 900px) {
+  dialog.section-sheet { width: 420px; margin: 12vh auto auto; border-width: 1px; border-radius: 8px; }
+}

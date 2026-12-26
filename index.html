@@ -10,20 +10,20 @@
       <div class="toolbar-inner">
         <h1>Notes</h1>
         <nav id="views" class="segmented" aria-label="Views">
-          <a href="#timeline" data-view="timeline">Timeline</a>
-          <a href="#topics" data-view="topics">Topics</a>
-          <a href="#todos" data-view="todos">Todos</a>
+          <a href="#timeline" data-view="timeline" data-command="navigation.timeline">Timeline</a>
+          <a href="#topics" data-view="topics" data-command="navigation.topics">Topics</a>
+          <a href="#todos" data-view="todos" data-command="navigation.todos">Todos</a>
         </nav>
         <span id="save-status" class="status" role="status"></span>
         <div class="actions">
-          <button id="search-btn" type="button" title="Search (Ctrl/Cmd+K)">
+          <button id="search-btn" type="button" title="Search" data-command="search.open">
             <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3.5 3.5" /></svg>
             <span>Search</span>
           </button>
-          <button id="scratchpad-btn" type="button" title="Scratchpad (Ctrl/Cmd+Shift+.)" aria-label="Scratchpad" aria-expanded="false">
+          <button id="scratchpad-btn" type="button" title="Scratchpad" data-command="scratchpad.toggle" aria-label="Scratchpad" aria-expanded="false">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 2.5h11v7l-4 4h-7zM13.5 9.5h-4v4" /></svg>
           </button>
-          <button id="calendar-btn" type="button" title="Calendar">
+          <button id="calendar-btn" type="button" title="Calendar" data-command="calendar.open">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h11v10h-11zM2.5 6.5h11M5.5 2v3M10.5 2v3" /></svg>
             <span>Calendar</span>
           </button>
@@ -31,10 +31,11 @@
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h.01M8 8h.01M13 8h.01" stroke-width="2.4" /></svg>
           </button>
           <div id="menu" class="menu" popover>
-            <button id="today-btn" type="button">Write today<kbd>Ctrl/Cmd+Enter</kbd></button>
-            <button id="copy-agent" type="button" title="Copy the last 30 days of notes to paste into Claude">Copy to agent</button>
-            <button id="export-btn" type="button">Export…</button>
-            <button id="context-btn" type="button">Context access…</button>
+            <button id="today-btn" type="button" data-command="note.today">Write today<kbd></kbd></button>
+            <button id="copy-agent" type="button" title="Copy the last 30 days of notes to paste into Claude" data-command="export.copyRecent">Copy to agent</button>
+            <button id="export-btn" type="button" data-command="export.open">Export…<kbd></kbd></button>
+            <button id="context-btn" type="button" data-command="context.open">Context access…<kbd></kbd></button>
+            <button id="keymaps-btn" type="button" data-command="keymaps.open">Keyboard shortcuts<kbd></kbd></button>
             <button id="sync-btn" type="button" title="Sync across devices">Sync</button>
           </div>
         </div>

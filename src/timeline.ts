@@ -3,7 +3,7 @@ import type { NoteBlock } from "./blocks";
 import { dateLabel, monthOf, todayKey } from "./dates";
 import { button, h, reconcile } from "./dom";
 import { groupByMonth, type Month } from "./grouping";
-import { hasNote, noteDates } from "./notes";
+import { getNote, hasNote, noteDates } from "./notes";
 import { NoteView, type NoteViewHost } from "./noteView";
 import { periodChoices, readPeriod, stepPeriod, type Period } from "./period";
 import { inRange } from "./search";
@@ -254,6 +254,41 @@ export class Timeline {
     target.classList.add("flash");
     // Counted from the next paint, which can take a while with years of notes open.
     requestAnimationFrame(() => setTimeout(() => target.classList.remove("flash"), 2000));
+  }
+
+  /** The day with the focus, else the one at the top of the screen. */
+  private get currentNote(): NoteView | undefined {
+    const { bottom } = document.querySelector(".toolbar")!.getBoundingClientRect();
+    const el = document.activeElement?.closest<HTMLElement>(".note")
+      ?? [...this.el.querySelectorAll<HTMLElement>(".note")].find((n) => n.getBoundingClientRect().bottom > bottom + 24);
+    return el && this.views.get(el.dataset.date!);
+  }
+
+  /** Go to the day shown `by` places below the current one, and focus it. */
+  step(by: 1 | -1): void {
+    const current = this.currentNote;
+    const all = [...this.el.querySelectorAll<HTMLElement>(".note")];
+    const next = all[current ? all.indexOf(current.el) + by : 0];
+    if (!next) return;
+    this.goTo(next.dataset.date!);
+    next.focus({ preventScroll: true });
+  }
+
+  editCurrent(): void {
+    this.currentNote?.edit("end");
+  }
+
+  /** Fold or unfold the month being read. */
+  toggleMonth(): void {
+    const at = document.activeElement?.closest(".month") ?? this.currentNote?.el.closest(".month") ?? this.el.querySelector(".month");
+    at?.querySelector<HTMLElement>(".month-toggle")?.click();
+  }
+
+  /** The current day as stored, pending edits included. */
+  get currentMarkdown(): { date: string; text: string } | null {
+    this.flush();
+    const date = this.currentNote?.date;
+    return date && hasNote(date) ? { date, text: getNote(date)!.text } : null;
   }
 
   /** Continue today's note. The filter has to include today. */

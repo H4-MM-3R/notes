@@ -51,15 +51,12 @@ export class Scratchpad {
   private phone = matchMedia("(max-width: 600px)");
 
   private status = h("span", { className: "status", attrs: { role: "status" } });
-  private expandBtn = button("", () => this.expand(!this.expanded), "icon");
+  private expandBtn = button("", () => this.toggleExpanded(), "icon");
   private conflicts = h("div");
   private body = h("div", { className: "pad-body preview" });
   private message = h("div", { className: "pad-message", hidden: true, attrs: { role: "status" } });
   private moveBtn = button("Move to daily note ▾", () => this.openMove(false), "pad-move");
-  private copyBtn = button("Copy all", () => {
-    this.flush();
-    void copyWithFeedback(this.copyBtn, this.editor!.getText());
-  });
+  private copyBtn = button("Copy all", () => this.copyAll());
   private menuBtn = button("⋯", () => this.updateMenu(), "icon");
   private menu = h("div", { className: "menu pad-popover", attrs: { popover: "auto" } });
   private movePopover = h("div", { className: "pad-popover move", attrs: { popover: "auto", role: "dialog", "aria-label": "Move to daily note" } });
@@ -154,8 +151,19 @@ export class Scratchpad {
     this.el.setAttribute("aria-modal", String(modal));
   }
 
+  get hasText(): boolean {
+    return !!this.editor && !isEmptyMarkdown(this.text);
+  }
+  get hasCleared(): boolean {
+    return clearedTexts().length > 0;
+  }
+
   private get expanded(): boolean {
     return this.el.classList.contains("expanded");
+  }
+
+  toggleExpanded(): void {
+    this.expand(!this.expanded);
   }
 
   private expand(on: boolean): void {
@@ -360,7 +368,7 @@ export class Scratchpad {
     this.menu.replaceChildren(
       item("Copy to daily note…", () => this.openMove(false, true), empty),
       item("Move all to daily note…", () => this.openMove(true), empty),
-      item("Download Markdown", () => downloadMarkdown("scratchpad.md", this.text), empty),
+      item("Download Markdown", () => this.download(), empty),
       item("Clear scratchpad", () => this.clear(), empty),
       ...(cleared ? [
         item("Restore cleared text", () => this.restore()),
@@ -371,7 +379,16 @@ export class Scratchpad {
     );
   }
 
-  private clear(): void {
+  copyAll(): void {
+    this.flush();
+    void copyWithFeedback(this.copyBtn, this.editor!.getText());
+  }
+
+  download(): void {
+    downloadMarkdown("scratchpad.md", this.text);
+  }
+
+  clear(): void {
     const all = this.flush() ? this.editor!.take(true)! : null;
     if (!all || !keepCleared(all.markdown)) return this.say("Could not keep a copy to restore, so nothing was cleared.");
     const result = saveNote(SCRATCHPAD, "", this.version);
@@ -388,7 +405,7 @@ export class Scratchpad {
   }
 
   /** Bring back what was cleared last, below anything written since. */
-  private restore(): void {
+  restore(): void {
     const text = clearedTexts().at(-1);
     if (text === undefined) return;
     const added = !isEmptyMarkdown(this.text);
@@ -400,7 +417,7 @@ export class Scratchpad {
 
   // ---------- into a daily note ----------
 
-  private openMove(all: boolean, copying = false): void {
+  openMove(all: boolean, copying = false): void {
     const selected = all ? null : this.editor!.take(false);
     const useSelection = !!selected && !isEmptyMarkdown(selected.markdown);
     const taken = useSelection ? selected : this.editor!.take(true)!;

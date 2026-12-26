@@ -9,6 +9,7 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import StarterKit from "@tiptap/starter-kit";
 import { findTags, parseNote } from "./blocks";
 import { h } from "./dom";
+import { linkTarget, setFocused, unsetFocused } from "./editorCommands";
 
 // TaskList looks through all of the remaining text at every block. Only let it when there is a task.
 const taskTokenizer = TaskList.config.markdownTokenizer!;
@@ -94,12 +95,6 @@ export function survivesRichEditor(md: string): boolean {
 
 // [text](address), where the address may contain pairs of parentheses. Not ![image](…).
 const MARKDOWN_LINK = String.raw`(?<!!)\[([^\[\]]+)\]\(((?:[^\s()]|\([^\s()]*\))+)\)`;
-
-/** The address to link to: "example.com" gets a scheme, anything unsafe or unclear gives null. */
-function linkTarget(address: string): string | null {
-  if (/^(?:https?:\/\/|mailto:|tel:)/i.test(address)) return address;
-  return /^[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+(?:[/?#:].*)?$/u.test(address) ? `https://${address}` : null;
-}
 
 /** Turns [text](address) into a link when it is typed or pasted. The Link extension can't. */
 const MarkdownLinks = Extension.create({
@@ -238,6 +233,7 @@ function richEditor({ parent, text, label, placeholder, onUpdate, extensions = [
     // If the note changed while the focus was elsewhere, the browser has no cursor here any
     // more and typing would go nowhere.
     onFocus: ({ editor }) => {
+      setFocused(editor);
       if (!editor.view.dom.contains(getSelection()?.anchorNode ?? null)) editor.view.focus();
     },
   });
@@ -271,7 +267,10 @@ function richEditor({ parent, text, label, placeholder, onUpdate, extensions = [
       // opens the keyboard when focus happens inside the tap itself.
       editor.view.focus();
     },
-    destroy: () => editor.destroy(),
+    destroy() {
+      unsetFocused(editor);
+      editor.destroy();
+    },
     take(all) {
       const { doc, selection } = editor.state;
       if (!all && selection.empty) return null;

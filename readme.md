@@ -18,7 +18,29 @@ Notes is a web notepad. It keeps one markdown note for each day and shows them a
 - **Sync.** Also in the `⋯` menu. The app syncs your notes between devices. It uses a token that you set one time on each device. The newest edit of a day wins. If a day was edited in two places, the app keeps the other version so that you can add it to the note or delete it.
 - **Offline use.** While the app is open, it works without a network. It syncs again when the network returns.
 
-Press Ctrl/Cmd+Enter outside a note, or select `Write today` in the `⋯` menu, to write in today's note.
+## Keyboard shortcuts
+
+Press Ctrl/Cmd+/ or select `Keyboard shortcuts` in the `⋯` menu to see all actions and their shortcuts. There you can find an action by its name or key, run it, give it another shortcut, or remove the shortcut. If another action already has the combination, the app asks first. Many actions have no shortcut until you give them one.
+
+| Shortcut | Action |
+|---|---|
+| Alt+1, Alt+2, Alt+3 | Timeline, Topics, Todos |
+| Alt+N | Write in today's note. Also Ctrl/Cmd+Enter when you are not writing |
+| Alt+T, Alt+C | Go to today, open the calendar |
+| Ctrl/Cmd+K | Search |
+| Ctrl/Cmd+Shift+. | Scratchpad |
+| Alt+Down, Alt+Up, Alt+J | Next, previous, or any section in Topics and Todos |
+| Ctrl/Cmd+Shift+Enter | Add a task |
+| Ctrl/Cmd+B, I, U, E, Shift+S | Bold, italic, underline, code, strikethrough |
+| Ctrl/Cmd+Shift+K | Link |
+| Ctrl/Cmd+Alt+0 to 3 | Paragraph, headings |
+| Ctrl/Cmd+Shift+7, 8, 9 | Numbered, bullet, task list |
+| Ctrl/Cmd+Alt+C | Code block |
+
+- Your shortcuts are stored in this browser. Use `Export` and `Import…` to take them to another one.
+- Browsers and systems keep some combinations for themselves, for example Ctrl+T and Ctrl+W. These can't be used.
+- Letters go by what the key says in your keyboard layout. Digits and punctuation with Shift or Alt go by the position of the key on a US keyboard. AltGr only types characters.
+- On a Mac, Alt is the Option key. While you write, Option shortcuts replace the special characters that those keys type.
 
 A note with a table, a numbered task list, an image, or a footnote opens as plain markdown, because the rich editor cannot keep that formatting.
 

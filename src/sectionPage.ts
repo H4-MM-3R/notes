@@ -253,6 +253,25 @@ export class SectionPage {
     s.el.scrollIntoView({ block: "start", behavior: smooth ? "smooth" : "instant" });
   }
 
+  get activeKey(): string | null {
+    return this.active;
+  }
+
+  /** Go to the section `by` places further, or to the first or last one. */
+  step(by: number): void {
+    const at = this.active === null ? 0 : this.order.indexOf(this.active);
+    const key = this.order[Math.min(this.order.length - 1, Math.max(0, at + by))];
+    if (key !== undefined) this.goTo(key);
+  }
+
+  get isNavigable(): boolean {
+    return this.nav.isConnected;
+  }
+
+  focusNav(): void {
+    if (this.active !== null) this.sections.get(this.active)?.link.focus();
+  }
+
   /** A jump is over when nothing has scrolled for a moment. */
   private settleLater(): void {
     clearTimeout(this.jumping);
@@ -320,7 +339,7 @@ export class SectionPage {
     else if (item.bottom > nav.bottom) this.nav.scrollTop += item.bottom - nav.bottom + 8;
   }
 
-  private openSheet(): void {
+  openSheet(): void {
     this.sheet.showModal();
     const current = this.active === null ? null : this.sections.get(this.active)?.sheetLink;
     current?.focus();

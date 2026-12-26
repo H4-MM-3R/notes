@@ -169,6 +169,7 @@ test("on a phone: jumps through a sheet", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(current(page)).toHaveText("Buy");
   await page.setViewportSize({ width: 390, height: 844 });
+  await settled(page);
   await page.evaluate(() => window.scrollTo(0, 1e6));
   await settled(page);
   const last = (await page.getByText("last words").boundingBox())!;

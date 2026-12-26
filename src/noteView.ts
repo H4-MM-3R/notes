@@ -64,7 +64,7 @@ export class NoteView {
       h("span", { className: "day" }, dayNumber(date)),
       h("span", { className: "weekday" }, shortWeekday(date)),
     );
-    this.el = h("article", { className: "note", data: { date, tasks: "" } },
+    this.el = h("article", { className: "note", tabIndex: -1, data: { date, tasks: "" } },
       this.title,
       h("div", { className: "note-content" },
         h("div", { className: "note-actions" }, copy, this.toggle),
