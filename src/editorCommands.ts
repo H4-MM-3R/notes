@@ -1,6 +1,7 @@
 // What can be done to the text in the rich editor. Everything goes through the editor's own
 // transactions, so undo, the cursor and the saved markdown stay right.
 import type { Editor } from "@tiptap/core";
+import { toggleFoldAtCursor } from "./foldPlugin";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Node, ResolvedPos } from "@tiptap/pm/model";
 import { TextSelection, type EditorState } from "@tiptap/pm/state";
@@ -121,6 +122,7 @@ export const editorCommands = {
   undo: (e: Editor) => e.commands.undo(),
   redo: (e: Editor) => e.commands.redo(),
   toggleTask,
+  toggleFold: toggleFoldAtCursor,
   moveUp: (e: Editor) => move(e, -1),
   moveDown: (e: Editor) => move(e, 1),
   duplicate,

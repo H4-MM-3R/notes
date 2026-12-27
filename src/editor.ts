@@ -9,6 +9,7 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import StarterKit from "@tiptap/starter-kit";
 import { findTags, parseNote } from "./blocks";
 import { h } from "./dom";
+import { Folding, revealInEditor } from "./foldPlugin";
 import { linkTarget, setFocused, unsetFocused } from "./editorCommands";
 
 // TaskList looks through all of the remaining text at every block. Only let it when there is a task.
@@ -172,6 +173,8 @@ export interface NoteEditor {
   setText(md: string): void;
   focus(at?: "end" | { x: number; y: number }): void;
   destroy(): void;
+  /** Unfold whatever hides an element of the text. */
+  reveal(el: Element): void;
   /** The selected markdown, or everything. Null when nothing is selected. */
   take(all: boolean): Taken | null;
 }
@@ -192,6 +195,8 @@ interface EditorConfig {
   label: string;
   placeholder: string;
   onUpdate: () => void;
+  /** What folded headings are remembered under. */
+  note: string;
   extensions?: AnyExtension[];
 }
 
@@ -222,10 +227,10 @@ function replaceChanged(editor: Editor, md: string): boolean {
 }
 
 /** Notes are stored as markdown but edited as rendered rich text. */
-function richEditor({ parent, text, label, placeholder, onUpdate, extensions = [] }: EditorConfig): NoteEditor {
+function richEditor({ parent, text, label, placeholder, onUpdate, note, extensions = [] }: EditorConfig): NoteEditor {
   const editor = new Editor({
     element: parent,
-    extensions: [...base, Markdown.configure({ marked: ownParser() }), MarkdownLinks, TaskFromListItem, TagColours, Placeholder.configure({ placeholder }), ...extensions],
+    extensions: [...base, Markdown.configure({ marked: ownParser() }), MarkdownLinks, TaskFromListItem, TagColours, Placeholder.configure({ placeholder }), Folding(note), ...extensions],
     editorProps: { attributes: { "aria-label": label, role: "textbox", "aria-multiline": "true" } },
     content: text,
     contentType: "markdown",
@@ -267,6 +272,7 @@ function richEditor({ parent, text, label, placeholder, onUpdate, extensions = [
       // opens the keyboard when focus happens inside the tap itself.
       editor.view.focus();
     },
+    reveal: (el) => revealInEditor(editor, el),
     destroy() {
       unsetFocused(editor);
       editor.destroy();
@@ -319,6 +325,7 @@ function plainEditor({ parent, text, label, onUpdate }: EditorConfig): NoteEdito
       area.focus({ preventScroll: true });
       if (at === "end") area.setSelectionRange(area.value.length, area.value.length);
     },
+    reveal: () => {},
     destroy: () => parent.replaceChildren(),
     take(all) {
       const { value } = area;

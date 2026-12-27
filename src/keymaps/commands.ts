@@ -127,6 +127,7 @@ export function appCommands(app: App): Command[] {
     operation("undo", "Undo", "Mod+Z", { repeats: true }),
     operation("redo", "Redo", "Mod+Shift+Z", { also: [{ chord: "Mod+Y" }], repeats: true }),
     operation("toggleTask", "Check or uncheck the task"),
+    operation("toggleFold", "Fold or unfold the heading", null, { description: "The one the cursor is under" }),
     operation("moveUp", "Move the item or block up", null, { repeats: true }),
     operation("moveDown", "Move the item or block down", null, { repeats: true }),
     operation("duplicate", "Duplicate the item or block"),

@@ -4,6 +4,7 @@ import { conflictNotices } from "./conflicts";
 import { dateLabel, dayNumber, shortWeekday } from "./dates";
 import { button, h } from "./dom";
 import { createEditor, survivesRichEditor, type NoteEditor } from "./editor";
+import { foldPreview } from "./folds";
 import { renderNote } from "./render";
 import { dropConflict, type Conflict } from "./storage";
 
@@ -46,6 +47,8 @@ export class NoteView {
   private editor: NoteEditor | null = null;
   private dirty = false;
   private saving = false;
+  /** Unfolds what hides an element of the preview. */
+  private reveal: (el: Element) => void = () => {};
   private timer: number | undefined;
   /** updatedAt of the version on screen, null when there was no note. */
   private version: number | null = null;
@@ -123,6 +126,7 @@ export class NoteView {
     const note = getNote(this.date);
     this.version = note?.updatedAt ?? null;
     this.body.replaceChildren(renderNote(note?.text ?? "", this.date));
+    this.reveal = foldPreview(this.body, this.date);
     this.updateActions();
   }
 
@@ -136,6 +140,7 @@ export class NoteView {
         parent: this.body,
         text: note && hasNote(this.date) ? note.text : "",
         label: `Note for ${dateLabel(this.date, this.today)}`,
+        note: this.date,
         placeholder: "Write something…",
         onUpdate: () => this.onEdit(),
       });
@@ -230,10 +235,16 @@ export class NoteView {
     const blocks = blocksOf(this.date);
     const now = blocks.find((b) => b.index === block.index && b.text === block.text) ?? blocks.find((b) => b.text === block.text);
     if (!now) return this.el;
-    if (!this.editor) return this.body.querySelector<HTMLElement>(`[data-block="${now.index}"]`) ?? this.el;
+    if (!this.editor) {
+      const el = this.body.querySelector<HTMLElement>(`[data-block="${now.index}"]`);
+      if (el) this.reveal(el);
+      return el ?? this.el;
+    }
     const firstLine = now.text.split("\n")[0].trim();
     const candidates = this.body.querySelectorAll<HTMLElement>(".tiptap :is(p, h1, h2, h3, h4, h5, h6, pre)");
-    return [...candidates].find((c) => firstLine && c.textContent!.trim().startsWith(firstLine)) ?? this.el;
+    const el = [...candidates].find((c) => firstLine && c.textContent!.trim().startsWith(firstLine));
+    if (el) this.editor.reveal(el);
+    return el ?? this.el;
   }
 
   setConflicts(conflicts: Conflict[]): void {

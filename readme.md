@@ -6,6 +6,7 @@ Notes is a web notepad. It keeps one markdown note for each day and shows them a
 
 - **Timeline.** One page with all your notes, newest first, and the date in the margin. Days without a note are not shown.
 - **Edit in place.** Select a note to edit it. Press Escape or select `Done` to stop. The app saves your text in the browser while you type. Select `Continue writing` to add to today's note.
+- **Headings.** Select the arrow beside a heading to fold the text below it. The browser remembers what is folded. Going to folded text, for example from the search, unfolds it.
 - **Months.** The current month is open. Select the name of a month to open or close it.
 - **Period.** Use the menu at the top of the timeline to show one week, one month, the last 30 days, or a range of dates. Weeks start on Monday.
 - **Topics.** Write a `#tag` in a line to give that line a topic. Write a `#tag` on a line of its own to give the topic to everything below it, until the next such line, a heading, a line of `---`, or the end of the day. The Topics view shows all topics on one page, one after the other. Select a name in the list at the side to go to that topic. On a phone, select the name at the bottom of the screen. Select a date or `↗` to open the note.

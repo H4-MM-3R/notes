@@ -214,6 +214,7 @@ export class Scratchpad {
       parent: this.body,
       text: entry?.text ?? "",
       label: "Scratchpad",
+      note: SCRATCHPAD,
       placeholder: "Type or paste anything...",
       onUpdate: () => this.onEdit(),
       extensions: [

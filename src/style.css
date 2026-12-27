@@ -184,6 +184,16 @@ a { color: var(--accent); }
 .preview h2 { font-size: 16.5px; }
 .preview :is(ul, ol, blockquote, pre, hr) { margin: 0 0 8px; }
 .preview .table { margin-bottom: 8px; }
+
+/* Folding: the arrow stands beside the text, so it takes no room. */
+.fold-hidden { display: none !important; }
+.preview :is(h1, h2, h3, h4, h5, h6) { position: relative; }
+.fold { position: absolute; top: 0; left: -20px; width: 18px; height: 1.4em; padding: 0; border: none; background: none; font-size: 1em; line-height: 1.4; color: var(--muted); opacity: 0; user-select: none; }
+.fold::before { content: "▾" / ""; font-size: 0.75em; }
+.fold[aria-expanded="false"]::before { content: "▸" / ""; }
+:hover > .fold, .fold:focus-visible, .fold[aria-expanded="false"] { opacity: 1; }
+.fold:hover { color: var(--accent); }
+.preview .folded::after { content: " …" / ""; font-weight: 400; color: var(--muted); }
 .preview :is(ul, ol) { padding-left: 1.4em; }
 .preview :is(li, li > div) > :is(p, ul, ol) { margin: 0; } /* the editor wraps tasks in a div */
 .preview > :first-child, .preview .tiptap > :first-child { margin-top: 0; }
@@ -362,6 +372,8 @@ dialog label { display: inline-flex; align-items: center; gap: 6px; font-size: 0
   .note .copy { position: absolute; top: 40px; left: calc(-1 * (var(--gutter) + var(--gap))); padding: 0; } /* under the date */
   .note-actions button:not(.copy), .continue { position: relative; }
   .note-actions button::after, .continue::after { content: ""; position: absolute; inset: -8px; } /* finger-sized */
+  .fold { opacity: 0.8; }
+  .fold::after { content: ""; position: absolute; inset: -8px -12px; } /* finger-sized */
   .task-box, .tiptap ul[data-type="taskList"] > li > label { margin: 0 -10px; padding: 0 10px; }
   .section-head > .add-task { width: 44px; height: 44px; margin-block: -6px; }
   .to-source { min-width: 32px; margin-right: -8px; opacity: 0.7; }
@@ -391,6 +403,7 @@ dialog label { display: inline-flex; align-items: center; gap: 6px; font-size: 0
   .actions { margin-left: auto; }
   .entry { grid-template-columns: 52px minmax(0, 1fr); column-gap: 12px; }
   .topic-day { display: block; }
+  .fold { left: -14px; width: 14px; }
   .section-head > h2 { font-size: 22px; }
 }
 

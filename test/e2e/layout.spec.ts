@@ -66,10 +66,12 @@ const SHAPES: Record<string, string> = {
   "loose list and quote": "1. a\n\n2. b\n\n> q\n>\n> r",
   "long code lines": `text\n\n\`\`\`\n${"wide ".repeat(60)}\nshort\n\`\`\``,
   tasks: "text\n\n- [ ] one #tag\n  - [x] two [l](https://a.b)\n  - plain\n- [x] three #tag\n  soft\n\ntext",
+  "folded headings": "text\n\n# One\n\nhidden\n\n## Two\n\nhidden\n\n# Three\n\nshown",
   rule: "a\n\n---\n\n`code` **b** [l](https://a.b)",
 };
 for (const [name, text] of Object.entries(SHAPES)) {
   test(`editing does not move the text: ${name}`, async ({ page }) => {
+    if (name.startsWith("folded")) await page.addInitScript(() => localStorage.setItem("notes-folds", JSON.stringify({ "2026-12-22": ["1 One"] })));
     await open(page, { "2026-12-22": text, "2026-12-20": "below" });
     const before = [await box(page, "2026-12-22", ".note-body"), await box(page, "2026-12-20")];
     await note(page, "2026-12-22").locator(".note-body").click({ position: { x: 3, y: 10 } });
