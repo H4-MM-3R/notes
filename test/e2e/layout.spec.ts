@@ -147,3 +147,21 @@ test("while writing by touch, formatting buttons are there and work", async ({ p
   await page.keyboard.press("Escape");
   await expect(bar).toBeHidden();
 });
+
+test("windows scroll only their list, never themselves", async ({ page }) => {
+  await open(page, { "2026-12-22": Array.from({ length: 60 }, (_, i) => `line ${i} #tag${i}`).join("\n\n") });
+  const extra = () => page.locator("dialog[open]").evaluate((d) => [d.scrollHeight - d.clientHeight, d.scrollWidth - d.clientWidth]);
+  await page.keyboard.press("Control+/");
+  await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
+  expect(await extra()).toEqual([0, 0]);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type("line");
+  await expect(page.locator("dialog mark").first()).toBeVisible();
+  expect(await extra()).toEqual([0, 0]);
+  await page.keyboard.press("Escape");
+  await page.locator("#menu-btn").click();
+  await page.locator("#export-btn").click();
+  await page.getByRole("combobox", { name: "Include" }).selectOption("tags");
+  expect(await extra()).toEqual([0, 0]);
+});

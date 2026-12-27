@@ -14,7 +14,7 @@ dialog.keymaps { width: min(720px, calc(100vw - 24px)); height: min(84vh, 800px)
 .keymap-run:hover:not(:disabled) { color: var(--accent); text-decoration: underline; }
 .keymap-run:disabled { opacity: 1; color: var(--text); }
 .chords { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 10px; }
-.keys { display: inline-flex; gap: 3px; white-space: nowrap; }
+.keys { position: relative; display: inline-flex; gap: 3px; white-space: nowrap; }
 .keymaps kbd { min-width: 22px; padding: 1px 6px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; background: var(--panel); font: 12px/18px system-ui, sans-serif; text-align: center; }
 
 .keymap-recording { display: grid; gap: 8px; margin: 6px 0; padding: 12px; border: 1px solid var(--accent); border-radius: 6px; font-size: 14px; }
