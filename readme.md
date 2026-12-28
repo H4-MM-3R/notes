@@ -33,7 +33,7 @@ Press Ctrl/Cmd+/ or select `Keyboard shortcuts` in the `⋯` menu to see all act
 | Alt+Down, Alt+Up, Alt+J | Next, previous, or any section in Topics and Todos |
 | Ctrl/Cmd+Shift+Enter | Add a task |
 | Ctrl/Cmd+B, I, U, E, Shift+S | Bold, italic, underline, code, strikethrough |
-| Ctrl/Cmd+Shift+K | Link |
+| Ctrl/Cmd+Shift+K | Add or edit a link: its text and address |
 | Ctrl/Cmd+Alt+0 to 3 | Paragraph, headings |
 | Ctrl/Cmd+Shift+7, 8, 9 | Numbered, bullet, task list |
 | Ctrl/Cmd+Alt+C | Code block |

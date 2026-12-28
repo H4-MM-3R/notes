@@ -1,10 +1,11 @@
 // What can be done to the text in the rich editor. Everything goes through the editor's own
 // transactions, so undo, the cursor and the saved markdown stay right.
-import type { Editor } from "@tiptap/core";
+import { getMarkRange, type Editor } from "@tiptap/core";
 import { toggleFoldAtCursor } from "./foldPlugin";
+import { askForLink } from "./linkDialog";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Node, ResolvedPos } from "@tiptap/pm/model";
-import { TextSelection, type EditorState } from "@tiptap/pm/state";
+import { TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 
 let focused: Editor | null = null;
 export const setFocused = (e: Editor): void => void (focused = e);
@@ -75,20 +76,43 @@ function toggleTask(editor: Editor): boolean {
   return false;
 }
 
+/** Asks for the text and the address, for the link at the cursor, the selected text or a new one. */
 function editLink(editor: Editor): boolean {
-  const current = editor.getAttributes("link").href as string | undefined;
-  const address = window.prompt(current ? "Link address (empty to remove the link)" : "Link address", current ?? "")?.trim();
-  if (address === undefined) return true;
-  if (!address) return editor.chain().focus().extendMarkRange("link").unsetLink().run();
-  const href = linkTarget(address);
-  if (!href) {
-    window.alert("That isn't an address a link can have.");
-    return true;
-  }
-  if (!current && editor.state.selection.empty) {
-    return editor.chain().focus().insertContent({ type: "text", text: address, marks: [{ type: "link", attrs: { href } }] }).run();
-  }
-  return editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
+  const { doc, schema } = editor.state;
+  // Selecting everything selects the document, not the text in it.
+  const selection = TextSelection.between(doc.resolve(editor.state.selection.from), doc.resolve(editor.state.selection.to));
+  const type = schema.marks.link;
+  const { $from, $to } = selection;
+  if (!$from.parent.type.allowsMarkType(type)) return false; // code
+  const current = linkHref(editor) ?? "";
+  const whole = current ? getMarkRange($from, type) : undefined;
+  let { from, to } = whole && whole.to >= selection.to ? whole : selection;
+  const old = $from.sameParent($to) ? doc.textBetween(from, to, " ", " ") : null; // several blocks have no single text
+
+  // The note can change below the window, when a newer version is synced.
+  const follow = ({ transaction }: { transaction: Transaction }) => {
+    from = transaction.mapping.map(from, 1);
+    to = Math.max(from, transaction.mapping.map(to, -1));
+  };
+  editor.on("transaction", follow);
+  void askForLink({ text: old, address: current }, (a) => a !== "" && (a === current || !!linkTarget(a))).then((answer) => {
+    editor.off("transaction", follow);
+    if (!answer || editor.isDestroyed) return;
+    const { tr } = editor.state;
+    if (answer === "remove") tr.removeMark(from, to, type);
+    else {
+      const mark = type.create({ href: answer.address === current ? current : linkTarget(answer.address) });
+      if (old === null || (old && answer.text === old.trim())) tr.removeMark(from, to, type).addMark(from, to, mark); // keeps bold parts and the like
+      else {
+        const marks = (from < to ? tr.doc.nodeAt(from)?.marks : tr.doc.resolve(from).marks()) ?? [];
+        tr.replaceWith(from, to, schema.text(answer.text, mark.addToSet(marks.filter((m) => m.type.name !== "code"))));
+        tr.setSelection(TextSelection.create(tr.doc, from + answer.text.length)).removeStoredMark(type); // what follows is plain
+      }
+    }
+    editor.view.dispatch(closeHistory(tr).setMeta("preventAutolink", true).scrollIntoView());
+    editor.view.focus();
+  });
+  return true;
 }
 
 const linkHref = (e: Editor) => e.getAttributes("link").href as string | undefined;

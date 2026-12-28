@@ -91,9 +91,10 @@ test("formats text in the editor, with undo", async ({ page }) => {
   await page.keyboard.press("Control+b");
   await page.keyboard.type(" now");
   await expect.poll(text).toBe("Understand TCP and **BBR** now");
-  page.once("dialog", (d) => d.accept("example.com/x"));
   await page.keyboard.press("Control+a");
   await page.keyboard.press("Control+Shift+k");
+  await page.keyboard.type("example.com/x");
+  await page.keyboard.press("Enter");
   await expect(editorOf(page, TODAY).locator("a").first()).toHaveAttribute("href", "https://example.com/x");
 });
 
