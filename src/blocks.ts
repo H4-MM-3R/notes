@@ -11,6 +11,10 @@ export interface NoteBlock {
   index: number;
   /** Index of the enclosing list item or quote. */
   parent: number | null;
+  /** Index of the closest heading it is below, also from outside the item or quote it is in. */
+  heading: number | null;
+  /** 1 to 6 for a heading, null for everything else. */
+  level: number | null;
   type: "paragraph" | "heading" | "item" | "quote" | "code" | "table" | "definition" | "other";
   /** Rendered plain text of the block itself, without nested blocks. */
   text: string;
@@ -167,8 +171,9 @@ export function parseNote(markdown: string, date = ""): ParsedNote {
     line: number,
     lineCount: number,
     section: number | null,
+    heading: number | null,
     leaves: { token: object; inline?: Token[]; text?: string }[],
-    checked: boolean | null = null,
+    { checked = null, level = null }: Partial<Pick<NoteBlock, "checked" | "level">> = {},
   ): number {
     const index = parsed.blocks.length;
     const run: InlineRun = { text: "", mask: "" };
@@ -200,6 +205,8 @@ export function parseNote(markdown: string, date = ""): ParsedNote {
       date,
       index,
       parent,
+      heading,
+      level,
       type,
       text: run.text,
       checked,
@@ -216,7 +223,7 @@ export function parseNote(markdown: string, date = ""): ParsedNote {
   }
 
   /** A list item or quote: leading text is its own block, everything after is nested. */
-  function container(token: Token | Tokens.ListItem, type: "item" | "quote", parent: number | null, line: number, section: number | null) {
+  function container(token: Token | Tokens.ListItem, type: "item" | "quote", parent: number | null, line: number, section: number | null, heading: number | null) {
     const children = (token as Tokens.Generic).tokens ?? [];
     let split = 0;
     while (split < children.length && (isText(children[split]) || children[split].type === "space")) split++;
@@ -227,22 +234,24 @@ export function parseNote(markdown: string, date = ""): ParsedNote {
     // all: "- - a" opens the inner item on the outer item's line.
     const textLines = texts.length ? newlines(raw.trimEnd()) + 1 : 0;
     const item = token as Partial<Tokens.ListItem>;
-    const index = addBlock(token, type, parent, line, textLines, section,
+    const index = addBlock(token, type, parent, line, textLines, section, heading,
       texts.map((t) => ({ token: t, inline: (t as Tokens.Generic).tokens ?? [t] })),
-      type === "item" && item.task ? item.checked === true : null);
+      { checked: type === "item" && item.task ? item.checked === true : null });
     // "- #learning" with a list below it labels that list.
-    walk(children.slice(split), index, line + newlines(raw), parsed.blocks[index].tagOnly ? index : section);
+    walk(children.slice(split), index, line + newlines(raw), parsed.blocks[index].tagOnly ? index : section, heading);
   }
 
   /**
    * `section` is the block whose tags apply here. A paragraph of only hashtags starts a new
-   * section among its siblings, a heading or a rule ends it.
+   * section among its siblings, a rule ends it. Headings don't: they are the structure of the
+   * text, which is kept separately, in `heading`.
    */
-  function walk(tokens: Token[], parent: number | null, line: number, section: number | null): number | null {
+  function walk(tokens: Token[], parent: number | null, line: number, section: number | null, heading: number | null): number | null {
+    const outside = heading;
     for (const t of tokens) {
       const lineCount = newlines(t.raw.replace(/\n+$/, "")) + 1;
-      const add = (type: NoteBlock["type"], leaves: Parameters<typeof addBlock>[6]) =>
-        addBlock(t, type, parent, line, lineCount, section, leaves);
+      const add = (type: NoteBlock["type"], leaves: Parameters<typeof addBlock>[7], level: number | null = null) =>
+        addBlock(t, type, parent, line, lineCount, section, heading, leaves, { level });
       switch (t.type) {
         case "hr":
           section = null;
@@ -256,20 +265,23 @@ export function parseNote(markdown: string, date = ""): ParsedNote {
           if (parsed.blocks[index].tagOnly) section = index;
           break;
         }
-        case "heading":
-          section = null;
-          add("heading", [{ token: t, inline: (t as Tokens.Heading).tokens }]);
+        case "heading": {
+          const { depth, tokens: inline } = t as Tokens.Heading;
+          while (heading !== outside && parsed.blocks[heading!].level! >= depth) heading = parsed.blocks[heading!].heading;
+          const index = add("heading", [{ token: t, inline }], depth);
+          if (!isBlank(parsed.blocks[index])) heading = index;
           break;
+        }
         case "code":
           add("code", [{ token: t, text: (t as Tokens.Code).text }]);
           break;
         case "blockquote":
-          container(t, "quote", parent, line, section);
+          container(t, "quote", parent, line, section, heading);
           break;
         case "list": {
           let itemLine = line;
           for (const item of (t as Tokens.List).items) {
-            container(item, "item", parent, itemLine, section);
+            container(item, "item", parent, itemLine, section, heading);
             itemLine += newlines(item.raw);
           }
           break;
@@ -287,11 +299,28 @@ export function parseNote(markdown: string, date = ""): ParsedNote {
     return section;
   }
 
-  parsed.endSection = walk(parsed.tokens, null, 0, null);
+  parsed.endSection = walk(parsed.tokens, null, 0, null, null);
   return parsed;
 }
 
 const isBlank = (b: NoteBlock): boolean => b.haystack.trim() === "";
+
+/**
+ * What a block belongs to in the outline of its note: the heading it is below, else the item or
+ * quote it is in. `at` finds a block by index; blank ones may be missing.
+ */
+export function enclosing(b: NoteBlock, at: (index: number) => NoteBlock | undefined): NoteBlock | undefined {
+  const heading = b.heading === null ? undefined : at(b.heading);
+  if (heading?.parent === b.parent) return heading;
+  return (b.parent === null ? undefined : at(b.parent)) ?? heading;
+}
+
+/** The headings a block is below, outermost first. `blocks` are all of parseNote(). */
+export function headingsOf(b: NoteBlock, blocks: NoteBlock[]): NoteBlock[] {
+  const found: NoteBlock[] = [];
+  for (let i = b.heading; i !== null; i = blocks[i].heading) found.unshift(blocks[i]);
+  return found;
+}
 
 /** A tag line or link definition serves other blocks; a tag's results don't include it. */
 export const isAuxiliary = (b: NoteBlock): boolean => b.tagOnly || b.type === "definition";

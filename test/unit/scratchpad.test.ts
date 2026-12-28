@@ -21,8 +21,11 @@ describe("appending", () => {
     const md = appendMarkdown("#work\n\nmine", "new");
     expect(tagsOf(md)).toEqual(["mine | work", "new"]);
     expect(md).toBe("#work\n\nmine\n\n---\n\nnew");
-    for (const own of ["#other\n\nnew", "# Heading\n\nnew"]) expect(appendMarkdown("#work\n\nmine", own)).not.toContain("---");
-    expect(appendMarkdown("#work\n\nmine\n\n## done", "new")).not.toContain("---");
+    expect(appendMarkdown("#work\n\nmine", "#other\n\nnew")).not.toContain("---");
+    // Headings don't end a section.
+    expect(tagsOf(appendMarkdown("#work\n\nmine", "# Heading\n\nnew"))).toEqual(["mine | work", "Heading", "new"]);
+    expect(tagsOf(appendMarkdown("#work\n\nmine\n\n## done", "new"))).toEqual(["mine | work", "done | work", "new"]);
+    expect(tagsOf(appendMarkdown("#work\n\nmine", "- #x\n  - a\n- b"))).toEqual(["mine | work", "a | x", "b"]);
   });
   it("keeps lists apart", () => {
     const types = (md: string) => extractBlocks(md, "d").map((b) => [b.type, b.parent]);
@@ -51,10 +54,14 @@ describe("tagging", () => {
   it("covers every block of longer text, across headings, without touching code", () => {
     const md = "one\n\n## Two\n\n```\n# not a heading\n```\n\n- three";
     const tagged = withTags(md, ["x"]);
-    expect(tagged).toBe("#x\n\none\n\n## Two\n\n#x\n\n```\n# not a heading\n```\n\n- three");
-    expect(tagsOf(tagged)).toEqual(["one | x", "Two", "# not a heading | x", "three | x"]);
+    expect(tagged).toBe("#x\n\none\n\n## Two\n\n```\n# not a heading\n```\n\n- three");
+    expect(tagsOf(tagged)).toEqual(["one | x", "Two | x", "# not a heading | x", "three | x"]);
     expect(withTags("```\ncode\n```", ["x"])).toBe("#x\n\n```\ncode\n```");
     expect(withTags(tagged, ["x"])).toBe(tagged);
+    expect(withTags("# T\n\none\n\n## S\n\ntwo", ["x"])).toBe("# T\n\n#x\n\none\n\n## S\n\ntwo");
+    expect(withTags("one\n\n---\n\n## S\n\n- two\n- three", ["x"])).toBe("#x\n\none\n\n---\n\n## S\n\n#x\n\n- two\n- three");
+    expect(withTags("# A\n\n# B", ["x"])).toBe("#x\n\n# A\n\n# B");
+    expect(withTags("one\n\n#own\n\ntwo\n\n## S\n\nthree", ["x"])).toBe("#x\n\none\n\n#own\n\ntwo\n\n## S\n\nthree");
   });
 });
 

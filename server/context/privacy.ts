@@ -1,6 +1,6 @@
 // What of a note may leave through /context. Uses the app's own markdown parser, so "#private"
-// means what any other tag means: a tagged block with everything nested in it, or the section
-// below a line of its own. Whenever that is in doubt, the text stays private.
+// means what any other tag means: a tagged block with everything nested in it, or everything
+// below a line of its own up to the next such line or rule, headings included. Whenever that is in doubt, the text stays private.
 import { isAuxiliary, isEmptyMarkdown, parseNote, type NoteBlock } from "../../src/blocks.js";
 
 export const PRIVATE_TAG = "private";
@@ -38,18 +38,16 @@ const isDoubtful = (md: string, b: NoteBlock): boolean => {
   return LITERAL.test(source) && !(b.type === "code" && isClosedFence(source));
 };
 
-function headingLevel(md: string, b: NoteBlock): number {
-  const source = md.slice(b.startOffset, b.endOffset);
-  return /^ {0,3}(#{1,6})/.exec(source)?.[1].length ?? (/\n {0,3}=+\s*$/.test(source) ? 1 : 2);
-}
+/** A heading that says so itself. One below a "#private" line is private only as far as that line reaches. */
+const isPrivateHeading = (b: NoteBlock): boolean => b.level !== null && b.inlineTags.includes(PRIVATE_TAG);
 
-function hiddenBlocks(md: string, blocks: NoteBlock[]): Set<number> {
+function hiddenBlocks(blocks: NoteBlock[]): Set<number> {
   const hidden = new Set<number>();
   for (const b of blocks) {
     if (!isPrivate(b)) continue;
     hidden.add(b.index);
     // A private heading inside a list item or quote: hide all of that.
-    if (b.type === "heading" && b.parent !== null) hidden.add(b.parent);
+    if (isPrivateHeading(b) && b.parent !== null) hidden.add(b.parent);
   }
   let level = 0; // of the private heading we are below, 0 if none
   for (const b of blocks) {
@@ -57,17 +55,20 @@ function hiddenBlocks(md: string, blocks: NoteBlock[]): Set<number> {
       if (hidden.has(b.parent)) hidden.add(b.index);
       continue;
     }
-    if (b.type === "heading") {
-      const own = headingLevel(md, b);
-      if (level && own <= level) level = 0;
-      if (!level && hidden.has(b.index)) level = own;
+    if (b.level !== null) {
+      if (level && b.level <= level) level = 0;
+      if (!level && isPrivateHeading(b)) level = b.level;
     }
     if (level) hidden.add(b.index);
   }
   return hidden;
 }
 
-/** The source without the lines of the hidden blocks, each replaced by `filler`. */
+/**
+ * The source without the lines of the hidden blocks, each replaced by `filler`. Where a hidden
+ * tag line labels text that stays, "---" takes its place: the text must not end up with the tags
+ * of the line before instead.
+ */
 function cut(md: string, blocks: NoteBlock[], hidden: Set<number>, filler: string): string {
   let out = "";
   let at = 0;
@@ -75,7 +76,9 @@ function cut(md: string, blocks: NoteBlock[], hidden: Set<number>, filler: strin
     if (!hidden.has(b.index) || b.startOffset < at) continue;
     let end = b.endOffset;
     for (let i = b.index + 1; i < blocks.length && isInside(blocks, i, b.index); i++) end = Math.max(end, blocks[i].endOffset);
-    out += md.slice(at, b.startOffset) + filler;
+    out += md.slice(at, b.startOffset);
+    if (b.tagOnly && out.trim() && blocks.some((v) => v.section === b.index && !hidden.has(v.index))) out += `${out.endsWith("\n\n") ? "" : "\n"}---\n\n`;
+    else out += filler;
     at = Math.min(end + 1, md.length); // and its line break
     // The blank lines around the text are one separation now.
     if (!out || out.endsWith("\n\n")) while (/^[ \t]*\n/.test(md.slice(at, at + 200))) at = md.indexOf("\n", at) + 1;
@@ -106,7 +109,7 @@ export function shareable(source: string): Shareable {
   const { blocks } = parseNote(md);
   if (blocks.some((b) => isDoubtful(md, b))) return NOTHING;
 
-  const hidden = hiddenBlocks(md, blocks);
+  const hidden = hiddenBlocks(blocks);
   let result: string | undefined = md;
   if (hidden.size) {
     const visible = blocks.filter((b) => !hidden.has(b.index));

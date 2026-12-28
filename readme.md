@@ -9,8 +9,8 @@ Notes is a web notepad. It keeps one markdown note for each day and shows them a
 - **Headings.** Select the arrow beside a heading to fold the text below it. The browser remembers what is folded. Going to folded text, for example from the search, unfolds it.
 - **Months.** The current month is open. Select the name of a month to open or close it.
 - **Period.** Use the menu at the top of the timeline to show one week, one month, the last 30 days, or a range of dates. Weeks start on Monday.
-- **Topics.** Write a `#tag` in a line to give that line a topic. Write a `#tag` on a line of its own to give the topic to everything below it, until the next such line, a heading, a line of `---`, or the end of the day. The Topics view shows all topics on one page, one after the other. Select a name in the list at the side to go to that topic. On a phone, select the name at the bottom of the screen. Select a date or `↗` to open the note.
-- **Todos.** Write `- [ ] something` in a note to make a task, and select its box when it is done. The Todos view shows the open tasks of all days, however old, as one list for each tag. Tasks without a tag come first, and completed ones are at the end. Select a name in the list at the side to go to it. Select `+` beside a name to add a task with that tag to today's note, or `Add task` for all others. Tasks also show in the timeline, topics and search, and you can check them there. They stay in the note where you wrote them, and can have tags like all other text.
+- **Topics.** Write a `#tag` in a line to give that line a topic. Write a `#tag` on a line of its own to give the topic to everything below it, until the next such line, a line of `---`, or the end of the day. Headings do not end it. The Topics view shows all topics on one page, one after the other. Select a name in the list at the side to go to that topic. On a phone, select the name at the bottom of the screen. Text below a heading is shown under that heading. Select a date or `↗` to open the note.
+- **Todos.** Write `- [ ] something` in a note to make a task, and select its box when it is done. The Todos view shows the open tasks of all days, however old, as one list for each tag. Tasks below a heading are shown under that heading. Tasks without a tag come first, and completed ones are at the end. Select a name in the list at the side to go to it. Select `+` beside a name to add a task with that tag to today's note, or `Add task` for all others. Tasks also show in the timeline, topics and search, and you can check them there. They stay in the note where you wrote them, and can have tags like all other text.
 - **Scratchpad.** Press Ctrl/Cmd+Shift+. or select the sheet icon to open a place for text that has no day yet. It stays until you change it. Select text and `Move to daily note` to put it in a day, or copy it there and keep the original. `Clear scratchpad` can be undone. The scratchpad does not appear in the timeline, topics, search, or exports.
 - **Search.** Press Ctrl/Cmd+K. Every word must be in the same paragraph or list item. Use `"quotes"` for a phrase and `#tag` for a tag.
 - **Calendar.** Select a date to go to that day. A dot shows a day that has a note.
@@ -63,7 +63,7 @@ A note with a table, a numbered task list, an image, or a footnote opens as plai
 ### What is left out
 
 - Text tagged `#private`, with everything nested in it.
-- Everything below a line with only `#private`, until the next tag line, heading, or `---`.
+- Everything below a line with only `#private`, until the next tag line or `---`, across headings.
 - Everything below a heading tagged `#private`, until the next heading of the same or a higher level.
 - The complete note, if `#private` is in a place where its meaning is not clear, for example in HTML or after a code fence that is not closed.
 - The scratchpad, unless you share it in the settings.

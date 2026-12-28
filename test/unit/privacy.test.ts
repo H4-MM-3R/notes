@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { shareable } from "../../server/context/privacy";
+import { parseNote } from "../../src/blocks";
 
 const shared = (md: string) => shareable(md).markdown;
 
@@ -14,7 +15,17 @@ describe("private text", () => {
     expect(shared("#private\n\nPrivate paragraph one.\n\nPrivate paragraph two.\n\n#project\n\nBuild a DNS resolver.")).toBe(
       "#project\n\nBuild a DNS resolver.");
     expect(shared("#work\n\na\n\n#private #work\n\nb\n\n- c\n\n```\nd\n```\n\n| e |\n|---|\n| f |\n\n---\n\ng")).toBe("#work\n\na\n\n---\n\ng");
-    expect(shared("#private\n\na\n\n## Open\n\nb")).toBe("## Open\n\nb");
+  });
+  it("hides a private section across headings, up to the next tag line or rule", () => {
+    expect(shared("#private\n\na\n\n## Still\n\nb\n\n# Too\n\nc")).toBe("");
+    expect(shared("x\n\n#private\n\n## A\n\na\n\n#project\n\nb\n\n### C\n\nc")).toBe("x\n\n#project\n\nb\n\n### C\n\nc");
+    expect(shared("#private\n\n## A\n\na\n\n---\n\nb")).toBe("---\n\nb");
+  });
+  it("doesn't give text the tags of another section when its own tag line is hidden", () => {
+    const { markdown, tags } = shareable("#work\n\na\n\n## Health #private\n\n#clinic\n\nb\n\n## Next\n\nc");
+    expect(markdown).toBe("#work\n\na\n\n---\n\n## Next\n\nc");
+    expect(tags).toEqual(["work"]);
+    expect(parseNote(markdown).blocks.at(-1)).toMatchObject({ text: "c", tags: [] });
   });
   it("hides everything under a private heading", () => {
     expect(shared("x\n\n## Health #private\n\na\n\n### Sub\n\nb\n\n#learning\n\nc\n\n---\n\nd\n\n## Work\n\ne")).toBe("x\n\n---\n\n## Work\n\ne");

@@ -177,6 +177,7 @@ function facts(c: Context): [string, string][] {
 /** Where a task is from, as lines that belong to its list item. */
 const todoFacts = (t: ContextTodo): string[] => [
   `Source date: ${t.date}`,
+  ...(t.headings.length ? [`Under: ${t.headings.join(" › ")}`] : []),
   ...(t.partOf ? [`Part of: ${t.partOf}`] : []),
   ...(t.tags.length ? [`Tags: ${t.tags.join(", ")}`] : []),
 ];

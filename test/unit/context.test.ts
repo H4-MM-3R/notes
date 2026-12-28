@@ -355,10 +355,10 @@ describe("context", () => {
     server.redis.hash("notes-scratchpad").set("scratchpad", JSON.stringify({ text: "- [ ] CANARY", updatedAt: 1 }));
     const r = await context("", c);
     expect(r.todos).toEqual([
-      { date: "2026-12-24", content: "- [ ] Understand TCP Cubic.\n  more", tags: ["learning"], partOf: null },
-      { date: "2026-12-24", content: "- [ ] child #x", tags: ["learning", "x"], partOf: "Understand TCP Cubic." },
-      { date: "2020-02-03", content: "- [ ] Read the Dynamo paper. #reading", tags: ["reading"], partOf: null },
-      { date: "2020-02-03", content: "- [ ] quoted", tags: ["open"], partOf: null },
+      { date: "2026-12-24", content: "- [ ] Understand TCP Cubic.\n  more", tags: ["learning"], headings: [], partOf: null },
+      { date: "2026-12-24", content: "- [ ] child #x", tags: ["learning", "x"], headings: [], partOf: "Understand TCP Cubic." },
+      { date: "2020-02-03", content: "- [ ] Read the Dynamo paper. #reading", tags: ["reading"], headings: [], partOf: null },
+      { date: "2020-02-03", content: "- [ ] quoted", tags: ["open"], headings: [], partOf: null },
     ]);
     expect(r.metadata).toMatchObject({ noteCount: 1, todoCount: 4, omittedTodos: 0, truncated: false });
     const md = await (await get("/context?format=markdown", c)).text();
@@ -369,6 +369,17 @@ describe("context", () => {
     for (const text of [JSON.stringify(r), md, html]) expect(text).not.toMatch(/CANARY|2019-01-01/);
     expect((await context("tag=reading", c)).todos.map((t: { date: string }) => t.date)).toEqual(["2020-02-03"]);
     for (const q of ["from=2026-12-24&to=2026-12-24", "updated_since=2026-12-01T00:00:00Z"]) expect((await context(q, c)).todos).toBeNull();
+  });
+  it("follows tags across headings, and names the headings", async () => {
+    server.set("2026-12-24", { updatedAt: T(1), text: "# Work\n\n#projects\n\n## Explain Research Paper\n\n- [ ] Added the initial commit\n\n## Notes Application\n\nplain\n\n### Keys\n\n- [ ] Implement keymaps\n\n#home\n\n- [ ] Paint" });
+    server.set("2020-02-03", { updatedAt: T(1), text: "#projects\n\n## Old\n\n- [ ] ancient\n\n#private\n\n## CANARY\n\n- [ ] CANARY" });
+    const r = await context("tag=projects", c);
+    expect(r.notes[0].content).toBe("# Work\n\n#projects\n\n## Explain Research Paper\n\n- [ ] Added the initial commit\n\n## Notes Application\n\nplain\n\n### Keys\n\n- [ ] Implement keymaps");
+    expect(r.todos.map((t: { headings: string[]; tags: string[] }) => [t.tags, t.headings])).toEqual([
+      [["projects"], ["Work", "Explain Research Paper"]], [["projects"], ["Work", "Notes Application", "Keys"]], [["projects"], ["Old"]]]);
+    const md = await (await get("/context?format=markdown", c)).text();
+    expect(md).toContain("- [ ] Implement keymaps\n  Source date: 2026-12-24\n  Under: Work › Notes Application › Keys\n  Tags: projects\n");
+    expect(md).not.toContain("CANARY");
   });
   it("changes its revision with old open tasks, but not with private ones", async () => {
     const revision = async () => (await context("", c)).metadata.revision;

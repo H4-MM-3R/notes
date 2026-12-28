@@ -1,4 +1,5 @@
 // Adding markdown to the end of a note without changing what either side means.
+import type { Tokens } from "marked";
 import { parseNote } from "../blocks";
 import { stripBlankEdges } from "../export";
 
@@ -22,8 +23,8 @@ export function appendMarkdown(existing: string, addition: string): string {
   const last = contentTokens(kept).at(-1);
   const first = contentTokens(added)[0];
 
-  // Text under a tag line has that tag. A heading or another tag line ends it, else "---" does.
-  const startsSection = first?.type === "heading" || first?.type === "hr" || after.blocks[0]?.tagOnly;
+  // Text under a tag line has that tag. Another tag line ends that, else "---" does.
+  const startsSection = first?.type === "hr" || (first?.type === "paragraph" && after.blocks[0]?.tagOnly);
   const wouldInherit = before.endSection !== null && !startsSection;
   // Two lists in a row are one list, and indented text after a list belongs to its last item.
   const wouldJoin = last?.type === "list" && (first?.type === "list" || /^[ \t]/.test(added));
@@ -43,25 +44,30 @@ export function tagsGoInline(markdown: string): boolean {
 }
 
 /**
- * Tag all of `markdown`: at the end of a single paragraph, otherwise with a tag line at the
- * start and after each heading, because headings end a tag's section. Text that already has
- * its own tag line keeps just that. Code is never touched.
+ * Tag all of `markdown`: at the end of a single paragraph, otherwise with a tag line above the
+ * text, below a title, and again after each "---", which ends a tag's section. Text that already
+ * has its own tag line keeps just that. Code is never touched.
  */
 export function withTags(markdown: string, tags: string[]): string {
-  const { blocks } = parseNote(markdown);
+  const { tokens, blocks, owner } = parseNote(markdown);
   const content = blocks.filter((b) => !b.tagOnly && b.type !== "heading");
   const missing = tags.filter((t) => !(content.length ? content : blocks).every((b) => b.tags.includes(t)));
   if (!missing.length) return markdown;
   const line = missing.map((t) => `#${t}`).join(" ");
   if (tagsGoInline(markdown)) return `${markdown.trimEnd()} ${line}`;
+  if (!content.length) return `${line}\n\n${markdown}`; // only headings
 
-  const top = blocks.filter((b) => b.parent === null);
-  let out = markdown;
-  for (let i = top.length - 1; i >= 0; i--) {
-    const next = top[i + 1];
-    if (top[i].type !== "heading" || !next || next.type === "heading" || next.tagOnly) continue;
-    const rest = out.slice(top[i].endOffset).replace(/^[\r\n]+/, "");
-    out = `${out.slice(0, top[i].endOffset)}\n\n${line}\n\n${rest}`;
+  const starts: number[] = [];
+  let labelled = false;
+  for (const t of tokens) {
+    if (t.type === "hr") labelled = false;
+    const index = owner.get(t.type === "list" ? (t as Tokens.List).items[0] : t);
+    if (labelled || index === undefined || blocks[index].type === "heading") continue;
+    labelled = true;
+    if (t.type !== "paragraph" || !blocks[index].tagOnly) starts.push(blocks[index].startOffset);
   }
-  return top[0]?.type === "heading" || top[0]?.tagOnly ? out : `${line}\n\n${out}`;
+  return starts.reduceRight((out, at) => {
+    const before = out.slice(0, at).replace(/[\r\n]+$/, "");
+    return `${before && `${before}\n\n`}${line}\n\n${out.slice(at)}`;
+  }, markdown);
 }

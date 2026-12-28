@@ -1,6 +1,6 @@
 // How Topics and Todos arrange entries under their tags. Presentation only: tags, notes and
 // tasks stay what they are, and tags are always identified by their stored form.
-import type { NoteBlock, Range, TagRange } from "./blocks";
+import { enclosing, type NoteBlock, type Range, type TagRange } from "./blocks";
 
 /** "blogs-read" -> "Blogs read" */
 export function tagLabel(tag: string): string {
@@ -31,37 +31,43 @@ export function groupByDate(entries: NoteBlock[]): DateGroup[] {
   return [...groups.values()];
 }
 
-/** An entry, or the text of a parent that isn't listed there itself but gives context. */
+/** An entry, or the text of a heading or parent that isn't listed there itself but gives context. */
 export interface EntryNode {
   block?: NoteBlock;
   context?: string;
+  /** Set if the context is a heading. */
+  level?: number;
   children: EntryNode[];
 }
 
 /**
- * Nest entries of one note as they are nested there. `all` are the note's blocks. A parent
- * that isn't listed is named once above its children, never repeated for each.
+ * Nest entries of one note as they are nested there, below their headings. `all` are the note's
+ * blocks. Headings and the direct parent of an entry that aren't listed are named once above
+ * their children, never repeated for each.
  */
 export function nestEntries(entries: NoteBlock[], all: NoteBlock[]): EntryNode[] {
   const byIndex = new Map(all.map((b) => [b.index, b]));
+  const around = (b: NoteBlock) => enclosing(b, (i) => byIndex.get(i));
   const nodes = new Map<number, EntryNode>(entries.map((b) => [b.index, { block: b, children: [] }]));
   const contexts = new Map<number, EntryNode>();
   const top: EntryNode[] = [];
   for (const b of entries) {
-    let ancestor = b.parent;
-    while (ancestor !== null && !nodes.has(ancestor)) ancestor = byIndex.get(ancestor)?.parent ?? null;
-    let siblings = ancestor === null ? top : nodes.get(ancestor)!.children;
-    if (b.parent !== null && b.parent !== ancestor) {
-      // Its tags don't help to recognise it.
-      const text = byIndex.get(b.parent)?.text.split("\n")[0].replace(/(?:\s+#[\p{L}\p{N}_-]+)+\s*$/u, "").trim();
-      if (text) {
-        let context = contexts.get(b.parent);
-        if (!context) {
-          contexts.set(b.parent, (context = { context: text, children: [] }));
-          siblings.push(context);
-        }
-        siblings = context.children;
+    const unlisted: NoteBlock[] = [];
+    let ancestor = around(b);
+    for (; ancestor && !nodes.has(ancestor.index); ancestor = around(ancestor)) {
+      if (ancestor.level !== null || ancestor.index === b.parent) unlisted.unshift(ancestor);
+    }
+    let siblings = ancestor ? nodes.get(ancestor.index)!.children : top;
+    for (const { index, text, level } of unlisted) {
+      let context = contexts.get(index);
+      if (!context) {
+        // Its tags don't help to recognise it.
+        const label = text.split("\n")[0].replace(/(?:\s+#[\p{L}\p{N}_-]+)+\s*$/u, "").trim();
+        if (!label) continue;
+        contexts.set(index, (context = { context: label, level: level ?? undefined, children: [] }));
+        siblings.push(context);
       }
+      siblings = context.children;
     }
     siblings.push(nodes.get(b.index)!);
   }

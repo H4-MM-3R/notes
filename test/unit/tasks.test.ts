@@ -17,7 +17,7 @@ describe("recognising tasks", () => {
     "- a", "[ ] a", "- a [ ] b", "- [] a", "- [ ]a", "- [y] a", "- \\[ ] a", "- `[ ] a`", "```\n- [ ] a\n```", "    - [ ] a", "- ```\n  - [ ] a\n  ```", "a #todo", "- a #todo", "<div>\n- [ ] a\n</div>", "- [ ] ",
   ])("doesn't see one in %j", (md) => expect(tasks(md)).toEqual([]));
   it("takes tags from the line and the section, once", () => {
-    expect(tasks("#learning\n\ntext\n\n- [ ] a\n- [x] b #project #Learning\n\n## h\n\n- [ ] c #todo")).toEqual(["_ a learning", "x b #project #Learning project learning", "_ c #todo todo"]);
+    expect(tasks("#learning\n\ntext\n\n- [ ] a\n- [x] b #project #Learning\n\n## h\n\n- [ ] c #todo")).toEqual(["_ a learning", "x b #project #Learning project learning", "_ c #todo todo learning"]);
     expect(tasks("- [ ] #groceries")).toEqual(["_ #groceries groceries"]);
   });
   it("counts notes and tasks of a topic, not the tag line", () => {

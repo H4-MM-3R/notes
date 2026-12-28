@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractBlocks, isEmptyMarkdown } from "../../src/blocks";
+import { extractBlocks, headingsOf, isEmptyMarkdown, parseNote } from "../../src/blocks";
 import { survivesRichEditor } from "../../src/editor";
 import { buildExport, excerpt } from "../../src/export";
 import { findHits, matches, NO_FILTER, parseQuery } from "../../src/search";
@@ -56,10 +56,19 @@ describe("tag sections", () => {
       "Understand TCP Cubic. | learning", "Research congestion avoidance. | learning"]);
     expect(content("#learning #networking\n\nUnderstand DNS.")).toEqual(["Understand DNS. | learning | networking"]);
   });
-  it("ends at the next tag line or heading", () => {
+  it("ends at the next tag line, not at a heading", () => {
     expect(content("before\n\n#project\n\nBuild it.\n\n#learning\n\nTCP.\n\n## General\n\nUnrelated.")).toEqual([
-      "Build it. | project", "TCP. | learning"]);
-    expect(content("#a\n\n# Title #b\n\nplain")).toEqual(["Title #b | b"]);
+      "Build it. | project", "TCP. | learning", "General | learning", "Unrelated. | learning"]);
+    expect(content("#a\n\n# Title #b\n\nplain")).toEqual(["Title #b | b | a", "plain | a"]);
+    expect(content("#a\n\n# One\n\n### Deep\n\nx\n\n## Two\n\n- [ ] y #c\n\n#b\n\nz\n\n# Three\n\n- p\n  - q")).toEqual([
+      "One | a", "Deep | a", "x | a", "Two | a", "y #c | c | a", "z | b", "Three | b", "p | b", "q | b"]);
+  });
+  it("ends at a rule, which the app writes to keep text apart", () => {
+    expect(content("#a\n\n## One\n\nx\n\n---\n\ny\n\n## Two\n\nz")).toEqual(["One | a", "x | a"]);
+  });
+  it("isn't started by a heading, whatever it says", () => {
+    expect(content("# projects\n\nx\n\n# #projects\n\ny")).toEqual([]);
+    expect(content("#a\n\n# #b\n\ny")).toEqual(["y | a"]);
   });
   it("combines with inline tags without duplicates", () => {
     const [, block] = extractBlocks("#learning #Learning\n\nTCP. #networking #learning", "d");
@@ -85,6 +94,26 @@ describe("tag sections", () => {
     const [label] = extractBlocks("#hello", "d");
     expect(matches(label, { ...NO_FILTER, tags: ["hello"] })).toBe(false);
     expect(matches(label, { ...NO_FILTER, terms: ["hello"] })).toBe(true);
+  });
+});
+
+describe("headings above a block", () => {
+  const outline = (md: string) => {
+    const { blocks } = parseNote(md);
+    return blocks.filter((b) => b.level === null && !b.tagOnly && b.text).map((b) => [...headingsOf(b, blocks).map((x) => x.text), b.text].join(" > "));
+  };
+  it("follow the levels, also skipped ones, and both ways to write them", () => {
+    expect(outline("a\n\n# A\n\nb\n\n### C\n\nc\n\n## B\n\nd\n\nE\n===\n\ne\n\nF\n---\n\nf")).toEqual([
+      "a", "A > b", "A > C > c", "A > B > d", "E > e", "E > F > f"]);
+  });
+  it("aren't affected by tag lines and rules", () => {
+    expect(outline("## A\n\n#x\n\na\n\n---\n\nb\n\n#y\n\nc")).toEqual(["A > a", "A > b", "A > c"]);
+  });
+  it("reach into lists and quotes, but not out of them", () => {
+    expect(outline("# A\n\n- a\n  - b\n\n> ## Q\n> q\n\nc")).toEqual(["A > a", "A > b", "A > Q > q", "A > c"]);
+  });
+  it("end at an empty one, which isn't one itself", () => {
+    expect(outline("# A\n\n## B\n\n##\n\na")).toEqual(["A > a"]);
   });
 });
 
@@ -149,6 +178,11 @@ describe("export", () => {
   it("keeps the tag line a block gets its tag from", () => {
     const text = "#a\n\none\n\n#b\n\ntwo\n\nthree";
     expect(excerpt(text, "d", new Set([3]))).toBe("#b\n\ntwo");
+  });
+  it("keeps the headings a block is below, and no others", () => {
+    const text = "# Work\n\n#a\n\n## One\n\none\n\n## Two\n\n### Deep\n\n- two #t\n- no\n\n## Three";
+    const picked = extractBlocks(text, "d").filter((b) => b.tags.includes("t")).map((b) => b.index);
+    expect(excerpt(text, "d", new Set(picked))).toBe("# Work\n\n#a\n\n## Two\n\n### Deep\n\n- two #t");
   });
   it("does not drag in the first item of a quoted list", () => {
     expect(excerpt("> - a\n> - b #t", "d", new Set([2]))).toBe("> - b #t");

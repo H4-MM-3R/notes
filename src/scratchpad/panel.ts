@@ -437,7 +437,7 @@ export class Scratchpad {
     });
     const tags = h("input", { type: "text", autocapitalize: "none", placeholder: "learning, dns" });
     const tagHint = h("p", { className: "hint", hidden: true },
-      tagsGoInline(taken.markdown) ? "Added at the end of the text." : "Added on their own line, at the start and after each heading, so they cover all of it.");
+      tagsGoInline(taken.markdown) ? "Added at the end of the text." : "Added on their own line, so they cover all of it.");
     tags.addEventListener("input", () => (tagHint.hidden = !tags.value.trim()));
     const error = h("p", { className: "hint error", hidden: true, attrs: { role: "alert" } });
 

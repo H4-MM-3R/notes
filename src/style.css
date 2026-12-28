@@ -288,7 +288,7 @@ mark { background: var(--hit); color: var(--text-highlight); border-radius: 2px;
 .section-month li li + li { margin-top: 6px; }
 .list-entry { display: flex; gap: 8px; }
 .list-entry > .entry-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.list-entry.is-heading > .entry-text { font-weight: 600; }
+.list-entry.is-heading > .entry-text, .context-heading { font-weight: 600; color: var(--heading); overflow-wrap: anywhere; }
 .list-entry.is-quote > .entry-text { padding-left: 12px; border-left: 3px solid var(--border); }
 .list-entry.done > .entry-text { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--border-strong); }
 .section-month .context { font-size: 13px; line-height: 24px; }

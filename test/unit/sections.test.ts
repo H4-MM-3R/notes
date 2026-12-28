@@ -38,6 +38,35 @@ describe("nesting", () => {
   });
 });
 
+describe("nesting below headings", () => {
+  const MD = "# Work\n\n#projects\n\n## Paper\n\nintro\n\n- [ ] commit\n- [x] read\n\n### Figures\n\n- [ ] draw\n  - [ ] axes\n\n## Empty\n\ntext only\n\n## App\n\n- list\n  - [ ] keymaps #ui\n\n#home\n\n## Garden\n\n- [ ] dig";
+  const all = extractBlocks(MD, "2020-02-29");
+  const show = (n: EntryNode): unknown => [n.block?.text ?? `${n.level ? "#".repeat(n.level) : ""}(${n.context})`, ...n.children.map(show)];
+  const topic = (tag: string) => nestEntries(tagged(MD, tag, "2020-02-29"), all).map(show);
+  const todos = (key: string) => nestEntries(
+    groupTasks(all.filter((b) => b.checked !== null), () => all, ["projects", "ui", "home"]).open.find((l) => l.key === key)!.tasks, all).map(show);
+
+  it("shows a topic with its headings, each once", () => {
+    expect(topic("projects")).toEqual([["#(Work)",
+      ["Paper", ["intro"], ["commit"], ["read"], ["Figures", ["draw", ["axes"]]]],
+      ["Empty", ["text only"]],
+      ["App", ["list", ["keymaps #ui"]]]]]);
+    expect(topic("ui")).toEqual([["#(Work)", ["##(App)", ["(list)", ["keymaps #ui"]]]]]);
+    expect(topic("home")).toEqual([["#(Work)", ["Garden", ["dig"]]]]);
+  });
+  it("shows tasks below their headings, without other text or empty headings", () => {
+    expect(todos("projects")).toEqual([["#(Work)",
+      ["##(Paper)", ["commit"], ["###(Figures)", ["draw", ["axes"]]]],
+      ["##(App)", ["(list)", ["keymaps #ui"]]]]]);
+    expect(todos("ui")).toEqual([["#(Work)", ["##(App)", ["(list)", ["keymaps #ui"]]]]]);
+  });
+  it("keeps headings without tags, and headings that read the same apart", () => {
+    const md = "- [ ] first\n\n## Same #t\n\n- [ ] a\n\n## Same\n\n- - [ ] b";
+    const blocks = extractBlocks(md, "d");
+    expect(nestEntries(blocks.filter((b) => b.checked !== null), blocks).map(show)).toEqual([["first"], ["##(Same)", ["a"]], ["##(Same)", ["b"]]]);
+  });
+});
+
 describe("hiding the topic's own tag", () => {
   const shown = (md: string, tag: string) => {
     const { blocks, tagRanges } = parseNote(md);

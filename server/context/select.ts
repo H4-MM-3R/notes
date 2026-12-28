@@ -1,7 +1,7 @@
 // Turns a request's filters and the stored notes into one context, whatever format it is
 // shown in later.
 import { createHash } from "node:crypto";
-import { parseNote, type NoteBlock } from "../../src/blocks.js";
+import { headingsOf, parseNote, type NoteBlock } from "../../src/blocks.js";
 import { addDays, isDateKey } from "../../src/dates.js";
 import { excerpt } from "../../src/export.js";
 import { NOTES_HASH, parseEntry, redis, SCRATCHPAD, SCRATCHPAD_HASH, type StoredEntry } from "../redis.js";
@@ -100,6 +100,8 @@ export interface ContextTodo {
   /** "- [ ] text", as written. */
   content: string;
   tags: string[];
+  /** Headings it is below, outermost first. */
+  headings: string[];
   /** Text of the list item it is nested in. */
   partOf: string | null;
 }
@@ -147,7 +149,7 @@ async function readTodos(f: Filters): Promise<ContextTodo[]> {
     for (const b of all) {
       if (b.checked !== false || !isContent(b) || (f.tags.length && !b.tags.some((t) => f.tags.includes(t)))) continue;
       const parent = b.parent === null ? "" : all[b.parent].text.split("\n")[0].trim();
-      found.push({ date: flat[i], content: taskSource(markdown, b), tags: [...b.tags].sort(), partOf: parent || null });
+      found.push({ date: flat[i], content: taskSource(markdown, b), tags: [...b.tags].sort(), headings: headingsOf(b, all).map((x) => x.text.trim()), partOf: parent || null });
     }
   }
   return found.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));

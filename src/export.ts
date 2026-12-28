@@ -1,4 +1,4 @@
-import { parseNote, type NoteBlock } from "./blocks.js"; // the extension lets the server use this file too
+import { headingsOf, parseNote, type NoteBlock } from "./blocks.js"; // the extension lets the server use this file too
 
 export interface ExportNote {
   date: string;
@@ -17,7 +17,7 @@ export const stripBlankEdges = (md: string): string => md.replace(/^(?:[ \t]*\r?
 
 /**
  * The original source of the chosen blocks, with the enclosing list items and quotes needed
- * to understand them, the tag line of their section, and everything nested below them.
+ * to understand them, the headings they are below, the tag line of their section, and everything nested below them.
  * Siblings are left out.
  */
 export function excerpt(markdown: string, date: string, picked: Set<number>): string {
@@ -30,6 +30,7 @@ export function excerpt(markdown: string, date: string, picked: Set<number>): st
   for (const b of blocks) {
     if (!underPicked(b)) continue;
     if (b.section !== null) keep.add(b.section);
+    for (const heading of headingsOf(b, blocks)) keep.add(heading.index);
     for (let i: number | null = b.index; i !== null; i = blocks[i].parent) keep.add(i);
   }
 
