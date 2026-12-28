@@ -116,7 +116,7 @@ test("notes can be edited by touch", async ({ page }, info) => {
   await expect(editorOf(page, "2026-12-22")).toBeFocused();
 });
 
-test("tags are purple and links blue, in previews and while editing", async ({ page }) => {
+test("tags are violet and links blue, in previews and while editing", async ({ page }) => {
   await open(page, { "2026-12-22": "a #tag and [link](https://a.b)" });
   const body = note(page, "2026-12-22").locator(".note-body");
   const check = async (tag: string, link: string) => {
@@ -126,9 +126,9 @@ test("tags are purple and links blue, in previews and while editing", async ({ p
   for (const editing of [false, true]) {
     if (editing) await body.getByText("and").click({ position: { x: 3, y: 10 } });
     await page.emulateMedia({ colorScheme: "light" });
-    await check("rgb(124, 58, 237)", "rgb(37, 99, 235)");
+    await check("rgb(108, 113, 196)", "rgb(38, 139, 210)");
     await page.emulateMedia({ colorScheme: "dark" });
-    await check("rgb(192, 132, 252)", "rgb(96, 165, 250)");
+    await check("rgb(108, 113, 196)", "rgb(38, 139, 210)");
   }
   await expect(editorOf(page, "2026-12-22")).toBeFocused();
 });

@@ -1,15 +1,33 @@
 :root {
-  --bg: #fafaf9;
-  --panel: #ffffff;
-  --text: #1c1917;
-  --muted: #78716c;
-  --border: #e7e5e4;
-  --accent: #2563eb;
-  --accent-soft: #dbeafe;
-  --tag: #7c3aed;
-  --border-strong: #a8a29e;
-  --hit: #fde68a;
-  --error: #b91c1c;
+  --background: #fef3da;
+  --background-highlights: #f3e4c8;
+  --text: #657b83;
+  --text-emphasis: #586e75;
+  --text-secondary: #93a1a1;
+  --text-highlight: #00141a;
+  --cyan: #1f7a72;
+  --yellow: #b58900;
+  --orange: #cb4b16;
+  --red: #dc322f;
+  --magenta: #d33682;
+  --violet: #6c71c4;
+  --blue: #268bd2;
+  --green: #859900;
+
+  /* what each colour is used for */
+  --bg: var(--background);
+  --panel: var(--background-highlights);
+  --muted: var(--text-secondary);
+  --border: color-mix(in srgb, var(--text-secondary) 35%, var(--background)); /* also a fill, so it must show on a panel */
+  --border-strong: var(--text-secondary);
+  --accent: var(--blue);
+  --accent-soft: color-mix(in srgb, var(--blue) 25%, var(--background));
+  --heading: var(--green);
+  --month: var(--yellow);
+  --tag: var(--violet);
+  --hit: color-mix(in srgb, var(--yellow) 40%, var(--background));
+  --error: var(--red);
+
   --width: 800px; /* including the side padding */
   --side: 24px;
   --gutter: 48px;
@@ -21,17 +39,13 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0c0a09;
-    --panel: #1c1917;
-    --text: #e7e5e4;
-    --muted: #a8a29e;
-    --border: #292524;
-    --accent: #60a5fa;
-    --accent-soft: #1e3a5f;
-    --tag: #c084fc;
-    --border-strong: #78716c;
-    --hit: #713f12;
-    --error: #fca5a5;
+    --background: #00141a;
+    --background-highlights: #03252e;
+    --text: #839496;
+    --text-emphasis: #93a1a1;
+    --text-secondary: #586e75;
+    --text-highlight: #eee8d5;
+    --cyan: #2aa198;
   }
 }
 
@@ -47,6 +61,8 @@ html, body {
   color: var(--text);
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 }
+
+h1, h2, h3, h4, h5, h6 { color: var(--heading); }
 
 button, select, input, textarea { font: inherit; color: var(--text); }
 button, select, input:not([type="checkbox"]) {
@@ -90,7 +106,7 @@ a { color: var(--accent); }
 .segmented { display: flex; gap: 2px; }
 .segmented a { padding: 0 10px; border-radius: 6px; font-size: 13px; line-height: 30px; color: var(--muted); text-decoration: none; }
 .segmented a:hover { color: var(--text); }
-.segmented a[aria-current] { color: var(--text); background: var(--border); font-weight: 500; }
+.segmented a[aria-current] { color: var(--text-emphasis); background: var(--border); font-weight: 500; }
 .status { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; text-align: right; }
 .status.error { color: var(--error); }
 .actions { display: flex; align-items: center; gap: 2px; margin-right: -8px; }
@@ -122,7 +138,7 @@ a { color: var(--accent); }
 .period select { padding: 4px 6px; border-color: transparent; background-color: var(--bg); color: var(--muted); font-size: 12px; text-align: right; }
 .period select:hover { color: var(--text); }
 .steps { display: flex; align-items: center; gap: 4px; color: var(--muted); }
-.steps h2 { margin: 0; font-size: 13px; font-weight: 500; color: var(--text); }
+.steps h2 { margin: 0; font-size: 13px; font-weight: 500; color: var(--month); }
 .steps button { padding: 2px 9px; border-color: transparent; background: none; color: var(--muted); }
 .steps > button:first-child { margin-left: -9px; }
 .steps input { padding: 3px 6px; font-size: 12px; }
@@ -136,7 +152,7 @@ a { color: var(--accent); }
 .month:has(> .month-notes:not([hidden])) + .month { margin-top: 20px; }
 .month h2 { margin: 0; font-size: inherit; line-height: inherit; }
 .month-toggle { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0; border: none; background: none; text-align: left; font-size: 11.5px; font-weight: 500; letter-spacing: 0.06em; color: var(--muted); }
-.month-toggle > :first-child { text-transform: uppercase; }
+.month-toggle > :first-child { text-transform: uppercase; color: var(--month); }
 .month-toggle::before { content: "▸" / ""; width: 8px; font-size: 10px; }
 .month-toggle[aria-expanded="true"]::before { content: "▾" / ""; }
 .month-toggle:hover { color: var(--text); }
@@ -154,7 +170,7 @@ a { color: var(--accent); }
 .note + .note { border-top: 1px solid var(--border); }
 .note h3 { margin: 0; font-variant-numeric: tabular-nums; }
 .note h3 span { display: block; }
-.note .day { font-size: 20px; font-weight: 500; line-height: 24px; }
+.note .day { font-size: 20px; font-weight: 500; line-height: 24px; color: var(--text-emphasis); }
 .note .weekday { margin-top: 2px; font-size: 11.5px; font-weight: 400; line-height: 14px; color: var(--muted); }
 .note.today .day { color: var(--accent); }
 .note-content { position: relative; }
@@ -227,7 +243,7 @@ a { color: var(--accent); }
 .plain-editor { display: block; width: 100%; padding: 0; border: none; outline: none; resize: none; background: none; font-family: var(--mono); font-size: 14px; line-height: 1.6; }
 .tag { color: var(--tag); text-decoration: none; }
 .tag:hover { text-decoration: underline; }
-mark { background: var(--hit); color: inherit; border-radius: 2px; }
+mark { background: var(--hit); color: var(--text-highlight); border-radius: 2px; }
 
 /* ---------- search results ---------- */
 
@@ -255,7 +271,7 @@ mark { background: var(--hit); color: inherit; border-radius: 2px; }
 .section-nav ul, .section-sheet ul, .section-month, .section-month ul { margin: 0; padding: 0; list-style: none; }
 .section-nav a { display: block; padding: 6px 10px; border-radius: 6px; font-size: 14px; line-height: 1.4; text-decoration: none; overflow-wrap: anywhere; color: var(--muted); }
 .section-nav a:hover { color: var(--text); }
-.section-nav a[aria-current] { font-weight: 500; color: var(--text); background: var(--border); }
+.section-nav a[aria-current] { font-weight: 500; color: var(--text-emphasis); background: var(--border); }
 .section-content { min-width: 0; padding: 0 var(--side); }
 .section { scroll-margin-top: calc(var(--toolbar) + 20px); }
 .section + .section { margin-top: 32px; padding-top: 28px; border-top: 1px solid var(--border); }
@@ -314,7 +330,7 @@ dialog {
   margin-top: 8vh;
   padding: 16px;
   color: var(--text);
-  background: var(--bg);
+  background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 8px;
 }
@@ -346,7 +362,7 @@ dialog.link-dialog { width: min(420px, calc(100vw - 24px)); }
 
 .calendar { width: 290px; padding: 14px; }
 .cal-header { display: flex; align-items: center; gap: 4px; margin-bottom: 12px; font-weight: 600; }
-.cal-header span { flex: 1; text-align: center; font-size: 0.9rem; }
+.cal-header span { flex: 1; text-align: center; font-size: 0.9rem; color: var(--month); }
 .cal-header button { padding: 2px 8px; }
 .cal-weekdays, .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
 .cal-weekdays { color: var(--muted); font-size: 0.75rem; margin-bottom: 4px; }

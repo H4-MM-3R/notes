@@ -7,7 +7,7 @@
   flex-direction: column;
   width: clamp(320px, var(--pad-width, 440px), min(800px, 80vw));
   height: 100dvh;
-  background: var(--bg);
+  background: var(--panel);
   border-left: 1px solid var(--border);
 }
 .scratchpad.expanded { width: min(1000px, 100vw); }

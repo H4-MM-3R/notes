@@ -93,8 +93,9 @@ const toHtml = (markdown: string): string => blocks(parseNote(markdown).tokens);
 // ---------- pages ----------
 
 const CSS = `
-:root { color-scheme: light dark; --bg: #fafaf9; --text: #1c1917; --muted: #78716c; --border: #e7e5e4; --panel: #fff; --accent: #2563eb; --error: #b91c1c; }
-@media (prefers-color-scheme: dark) { :root { --bg: #0c0a09; --text: #e7e5e4; --muted: #a8a29e; --border: #292524; --panel: #1c1917; --accent: #60a5fa; --error: #fca5a5; } }
+:root { color-scheme: light dark; --bg: #fef3da; --text: #657b83; --emphasis: #586e75; --muted: #93a1a1; --panel: #f3e4c8; --border: color-mix(in srgb, var(--muted) 35%, var(--bg)); --accent: #268bd2; --error: #dc322f; }
+@media (prefers-color-scheme: dark) { :root { --bg: #00141a; --text: #839496; --emphasis: #93a1a1; --muted: #586e75; --panel: #03252e; } }
+h1, h2, h3, h4, h5, h6 { color: #859900; } h3 > time { color: var(--emphasis); }
 body { max-width: 752px; margin: 0 auto; padding: 32px 24px 64px; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; overflow-wrap: anywhere; }
 h1 { margin: 0 0 16px; font-size: 20px; } h2 { margin: 32px 0 8px; font-size: 17px; } h3 { margin: 24px 0 6px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 15px; }
 h4, h5, h6 { margin: 14px 0 6px; font-size: 15px; } p { margin: 0 0 8px; } section p { white-space: pre-wrap; }
