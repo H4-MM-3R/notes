@@ -10,11 +10,14 @@ import { covers, foldButton, foldedIds, headingIds, hiddenBlocks, saveFolded, ty
 type Folded = Set<number>;
 const key = new PluginKey<{ folded: Folded; decorations: DecorationSet }>("folds");
 
+const levelOf = (node: Node): number | null =>
+  node.type.name === "horizontalRule" ? 0 : node.type.name === "heading" ? (node.attrs.level as number) : null;
+
 function outline(doc: Node): { blocks: Outline[]; at: number[] } {
   const blocks: Outline[] = [];
   const at: number[] = [];
   doc.forEach((node, pos) => {
-    blocks.push({ level: node.type.name === "heading" ? (node.attrs.level as number) : null, text: node.textContent });
+    blocks.push({ level: levelOf(node), text: node.textContent });
     at.push(pos);
   });
   return { blocks, at };
@@ -28,7 +31,7 @@ function decorate(doc: Node, folded: Folded): DecorationSet {
     const pos = at[i];
     const end = pos + doc.child(i).nodeSize;
     if (hidden[i]) found.push(Decoration.node(pos, end, { class: "fold-hidden" }));
-    if (b.level === null || i + 1 >= blocks.length || !covers(blocks, i, i + 1)) return;
+    if (!b.level || i + 1 >= blocks.length || !covers(blocks, i, i + 1)) return;
     const isFolded = folded.has(pos);
     if (isFolded) found.push(Decoration.node(pos, end, { class: "folded" }));
     found.push(Decoration.widget(pos + 1, (view, getPos) => {
@@ -120,6 +123,7 @@ export function toggleFoldAtCursor({ state, view }: Editor): boolean {
   if (!key.getState(state)) return false;
   const { blocks, at } = outline(state.doc);
   for (let i = blockAt(state.doc, state.selection.from); i >= 0; i--) {
+    if (blocks[i]?.level === 0) return false; // below a rule, so under no heading
     if (blocks[i]?.level == null || i + 1 >= blocks.length || !covers(blocks, i, i + 1)) continue;
     view.dispatch(toggle(state, at[i]).scrollIntoView());
     return true;

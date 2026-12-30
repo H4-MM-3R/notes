@@ -6,7 +6,7 @@ Notes is a web notepad. It keeps one markdown note for each day and shows them a
 
 - **Timeline.** One page with all your notes, newest first, and the date in the margin. Days without a note are not shown.
 - **Edit in place.** Select a note to edit it. Press Escape or select `Done` to stop. The app saves your text in the browser while you type. Select `Continue writing` to add to today's note.
-- **Headings.** Select the arrow beside a heading to fold the text below it. The browser remembers what is folded. Going to folded text, for example from the search, unfolds it.
+- **Headings.** Select the arrow beside a heading to fold the text below it, up to the next heading of the same or a higher level, or a line of `---`. The browser remembers what is folded. Going to folded text, for example from the search, unfolds it.
 - **Months.** The current month is open. Select the name of a month to open or close it.
 - **Period.** Use the menu at the top of the timeline to show one week, one month, the last 30 days, or a range of dates. Weeks start on Monday.
 - **Topics.** Write a `#tag` in a line to give that line a topic. Write a `#tag` on a line of its own to give the topic to everything below it, until the next such line, a line of `---`, or the end of the day. Headings do not end it. The Topics view shows all topics on one page, one after the other. Select a name in the list at the side to go to that topic. On a phone, select the name at the bottom of the screen. Text below a heading is shown under that heading. Select a date or `↗` to open the note.
@@ -92,7 +92,7 @@ The server writes one line of JSON for each event. In Vercel, open `Logs` and se
 
 - Text tagged `#private`, with everything nested in it.
 - Everything below a line with only `#private`, until the next tag line or `---`, across headings.
-- Everything below a heading tagged `#private`, until the next heading of the same or a higher level.
+- Everything below a heading tagged `#private`, until the next heading of the same or a higher level. A line of `---` does not end this.
 - The complete note, if `#private` is in a place where its meaning is not clear, for example in HTML or after a code fence that is not closed.
 - The scratchpad, unless you share it in the settings.
 

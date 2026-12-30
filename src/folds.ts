@@ -29,7 +29,10 @@ export function saveFolded(note: string, ids: string[]): void {
   writeKey(KEY, current); // if that fails, it still holds until the page is closed
 }
 
-/** A block at the top level of a note; `level` is null for everything but headings. */
+/**
+ * A block at the top level of a note. `level` is null for text, and 0 for a rule ("---"), which
+ * ends what is below any heading, as a heading above all others would.
+ */
 export interface Outline {
   level: number | null;
   text: string;
@@ -39,7 +42,7 @@ export interface Outline {
 export function headingIds(blocks: Outline[]): (string | null)[] {
   const seen = new Map<string, number>();
   return blocks.map(({ level, text }) => {
-    if (level === null) return null;
+    if (!level) return null;
     const name = `${level} ${text.trim()}`;
     const n = (seen.get(name) ?? 0) + 1;
     seen.set(name, n);
@@ -47,7 +50,7 @@ export function headingIds(blocks: Outline[]): (string | null)[] {
   });
 }
 
-/** Whether a block belongs to the heading at `at`: up to the next one of its level or above. */
+/** Whether a block belongs to the heading at `at`: up to a rule or the next one of its level or above. */
 export function covers(blocks: Outline[], at: number, i: number): boolean {
   const level = blocks[at].level!;
   return i > at && blocks.slice(at + 1, i + 1).every((b) => b.level === null || b.level > level);
@@ -59,7 +62,7 @@ export function hiddenBlocks(blocks: Outline[], isFolded: (i: number) => boolean
   return blocks.map(({ level }, i) => {
     if (level !== null && under && level <= under) under = 0;
     const hidden = under > 0;
-    if (level !== null && !under && isFolded(i)) under = level;
+    if (level && !under && isFolded(i)) under = level;
     return hidden;
   });
 }
@@ -73,7 +76,7 @@ export function foldButton(folded: boolean, heading: string, toggle: () => void)
 
 // ---------- previews ----------
 
-const levelOf = (el: Element): number | null => (/^H[1-6]$/.test(el.tagName) ? Number(el.tagName[1]) : null);
+const levelOf = (el: Element): number | null => (el.tagName === "HR" ? 0 : /^H[1-6]$/.test(el.tagName) ? Number(el.tagName[1]) : null);
 
 /** Make the headings of a rendered note foldable. Returns how to bring an element into sight. */
 export function foldPreview(container: HTMLElement, note: string): (el: Element) => void {

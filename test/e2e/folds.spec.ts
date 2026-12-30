@@ -55,6 +55,26 @@ test("folds while writing too, following the heading as it changes", async ({ pa
   await expect(text(page, "intro new")).toBeVisible();
 });
 
+test("a line of --- ends what a heading folds, here and while writing", async ({ page }) => {
+  const md = "# Plan\n\n## Details\n\ninside\n\n---\n\noutside\n\n## Next\n\nmore";
+  await open(page, { [D]: md });
+  await fold(page, "Plan").click();
+  const check = async () => {
+    await expect(text(page, "inside")).toBeHidden();
+    await expect(note(page, D).getByRole("heading", { name: "Details" })).toBeHidden();
+    await expect(note(page, D).locator("hr")).toBeVisible();
+    for (const t of ["outside", "more"]) await expect(text(page, t)).toBeVisible();
+  };
+  await check();
+  await text(page, "outside").click();
+  await expect(editorOf(page, D)).toBeFocused();
+  await check();
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await check();
+  expect(await storedText(page, D)).toBe(md);
+});
+
 test("the cursor never works in folded text", async ({ page }) => {
   await open(page, { [TODAY]: "# A\n\nalpha\n\n# B\n\nbeta" });
   await fold(page, "B", TODAY).click();

@@ -244,7 +244,7 @@ export function parseNote(markdown: string, date = ""): ParsedNote {
   /**
    * `section` is the block whose tags apply here. A paragraph of only hashtags starts a new
    * section among its siblings, a rule ends it. Headings don't: they are the structure of the
-   * text, which is kept separately, in `heading`.
+   * text, which is kept separately, in `heading`, and which a rule ends as well.
    */
   function walk(tokens: Token[], parent: number | null, line: number, section: number | null, heading: number | null): number | null {
     const outside = heading;
@@ -255,6 +255,7 @@ export function parseNote(markdown: string, date = ""): ParsedNote {
       switch (t.type) {
         case "hr":
           section = null;
+          heading = outside;
           break;
         case "space":
         case "checkbox":

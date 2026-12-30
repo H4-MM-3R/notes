@@ -106,8 +106,10 @@ describe("headings above a block", () => {
     expect(outline("a\n\n# A\n\nb\n\n### C\n\nc\n\n## B\n\nd\n\nE\n===\n\ne\n\nF\n---\n\nf")).toEqual([
       "a", "A > b", "A > C > c", "A > B > d", "E > e", "E > F > f"]);
   });
-  it("aren't affected by tag lines and rules", () => {
-    expect(outline("## A\n\n#x\n\na\n\n---\n\nb\n\n#y\n\nc")).toEqual(["A > a", "A > b", "A > c"]);
+  it("end at a rule, but not at a tag line", () => {
+    expect(outline("## A\n\n#x\n\na\n\n#y\n\nb\n\n---\n\nc")).toEqual(["A > a", "A > b", "c"]);
+    expect(outline("# A\n\n## B\n\na\n\n---\n\nb\n\n### C\n\nc")).toEqual(["A > B > a", "b", "C > c"]);
+    expect(outline("# A\n\n> q\n>\n> ---\n>\n> r\n\nb")).toEqual(["A > q", "A > r", "A > b"]);
   });
   it("reach into lists and quotes, but not out of them", () => {
     expect(outline("# A\n\n- a\n  - b\n\n> ## Q\n> q\n\nc")).toEqual(["A > a", "A > b", "A > Q > q", "A > c"]);
@@ -183,6 +185,13 @@ describe("export", () => {
     const text = "# Work\n\n#a\n\n## One\n\none\n\n## Two\n\n### Deep\n\n- two #t\n- no\n\n## Three";
     const picked = extractBlocks(text, "d").filter((b) => b.tags.includes("t")).map((b) => b.index);
     expect(excerpt(text, "d", new Set(picked))).toBe("# Work\n\n#a\n\n## Two\n\n### Deep\n\n- two #t");
+  });
+  it("keeps text apart that a rule keeps apart", () => {
+    const all = (md: string) => excerpt(md, "d", new Set(extractBlocks(md, "d").filter((b) => b.tags.includes("t")).map((b) => b.index)));
+    expect(all("# A\n\na #t\n\n---\n\nno\n\nb #t\n\nc #t")).toBe("# A\n\na #t\n\n---\n\nb #t\n\nc #t");
+    expect(all("#t\n\na\n\n---\n\nb #t #u")).toBe("#t\n\na\n\n---\n\nb #t #u");
+    expect(all("# A\n\na #t\n\n---\n\n## B\n\nb #t")).toBe("# A\n\na #t\n\n---\n\n## B\n\nb #t");
+    expect(all("# A\n\na #t\n\n---\n\n# B\n\nb #t")).toBe("# A\n\na #t\n\n# B\n\nb #t"); // no need
   });
   it("does not drag in the first item of a quoted list", () => {
     expect(excerpt("> - a\n> - b #t", "d", new Set([2]))).toBe("> - b #t");

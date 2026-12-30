@@ -18,7 +18,7 @@ export const stripBlankEdges = (md: string): string => md.replace(/^(?:[ \t]*\r?
 /**
  * The original source of the chosen blocks, with the enclosing list items and quotes needed
  * to understand them, the headings they are below, the tag line of their section, and everything nested below them.
- * Siblings are left out.
+ * Siblings are left out. Text that a rule keeps out of the headings or tags above it stays so.
  */
 export function excerpt(markdown: string, date: string, picked: Set<number>): string {
   const { blocks } = parseNote(markdown, date);
@@ -36,16 +36,23 @@ export function excerpt(markdown: string, date: string, picked: Set<number>): st
 
   let out = "";
   let prev: NoteBlock | null = null;
+  let above: NoteBlock[] = []; // headings and tag lines written since the last rule
   for (const b of blocks) {
     if (!keep.has(b.index)) continue;
     const source = markdown.slice(b.startOffset, b.endOffset).trimEnd();
     if (!source) continue; // an item or quote without text of its own
-    if (prev) {
+    const strays = b.parent === null && above.some((a) =>
+      a.tagOnly ? b.section === null && !b.tagOnly : b.heading === null && a.level! < (b.level ?? 7));
+    if (strays) {
+      out += "\n\n---\n\n";
+      above = [];
+    } else if (prev) {
       const together = root(prev) === root(b) || (prev.type === "item" && b.type === "item");
       out += together ? "\n" : "\n\n";
     }
     out += source;
     prev = b;
+    if (b.parent === null && (b.level !== null || b.tagOnly)) above.push(b);
   }
   return out;
 }

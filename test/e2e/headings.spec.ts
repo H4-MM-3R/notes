@@ -56,6 +56,15 @@ test("todos show tasks below their headings, and nothing else", async ({ page })
   await expect(note(page, "2026-12-24").locator("li", { hasText: "Implement keymaps" })).toHaveClass(/flash/);
 });
 
+test("a line of --- ends a heading in topics and todos too", async ({ page }) => {
+  await open(page, { "2026-12-24": "## Paper\n\n- [ ] inside #work\n\n---\n\n- [ ] outside #work" }, "#topics");
+  for (const view of ["topics", "todos"]) {
+    await page.locator(`[data-view="${view}"]`).click();
+    await expect(section(page, "Work")).toContainText("outside");
+    expect(await outline(page, "Work")).toEqual(["# Paper", "  inside", "outside"]);
+  }
+});
+
 for (const [name, width] of [["desktop", 1280], ["phone", 390]] as const) {
   test(`nested headings fit on a ${name}`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 900 });
