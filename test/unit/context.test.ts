@@ -18,6 +18,7 @@ beforeEach(async () => {
   server = fakeServer();
   logged = "";
   vi.spyOn(console, "error").mockImplementation((...a) => void (logged += a.join(" ")));
+  for (const level of ["info", "warn"] as const) vi.spyOn(console, level).mockImplementation(() => {});
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -206,7 +207,7 @@ describe("access", () => {
       expect(r.headers.get("strict-transport-security")).toBeTruthy();
       expect(r.headers.get("access-control-allow-origin")).toBeNull();
     }
-    expect(logged).toBe("context request failed: Error"); // no content, no details
+    expect(JSON.parse(logged)).toEqual({ event: "context.session.redis_unavailable", at: new Date(NOW).toISOString(), error: "Redis unreachable on HMGET" }); // no content, no details
   });
   it("stores passwords with a slow, salted hash", async () => {
     const [a, b] = await Promise.all([hashPassword(PASSWORD), hashPassword(PASSWORD)]);

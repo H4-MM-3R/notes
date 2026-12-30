@@ -1,7 +1,7 @@
 // The owner's settings for /context. One Redis key; without it, or if it can't be read, access
 // is off.
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
-import { redis } from "../redis.js";
+import { redis, replace } from "../redis.js";
 
 const KEY = "context-settings";
 const LAST_ACCESS_KEY = "context-last-access";
@@ -11,6 +11,9 @@ export const SESSION_CHOICES = [1, 7, 30, 90];
 export const MIN_PASSWORD = 12;
 const MAX_PASSWORD = 1000;
 
+const REASONS = ["password_changed", "signed_out_all", "access_disabled"] as const;
+export type RevokeReason = (typeof REASONS)[number];
+
 export interface ContextSettings {
   enabled: boolean;
   /** False: /context only shows a synthetic page, to try the sign-in with. */
@@ -19,8 +22,13 @@ export interface ContextSettings {
   passwordHash: string;
   /** Sessions belong to a generation. Changing it ends all of them at once. */
   generation: string;
+  /** Why and when the generation last changed, to explain it in the logs. */
+  revoked: { reason: RevokeReason; at: number } | null;
   days: number;
+  /** A session ends after this many days without a visit. */
   sessionDays: number;
+  /** Sessions last used until then (ms) are over, also if `sessionDays` got longer since. */
+  idleCutoff: number;
   shareScratchpad: boolean;
   timezone: string;
 }
@@ -32,8 +40,10 @@ const DEFAULTS = (): ContextSettings => ({
   live: false,
   passwordHash: "",
   generation: newGeneration(),
+  revoked: null,
   days: 30,
   sessionDays: 30,
+  idleCutoff: 0,
   shareScratchpad: false,
   timezone: "UTC",
 });
@@ -65,12 +75,27 @@ function parse(raw: unknown): ContextSettings {
   if (typeof v.generation === "string" && v.generation) s.generation = v.generation;
   if (DAY_CHOICES.includes(v.days as number)) s.days = v.days as number;
   if (SESSION_CHOICES.includes(v.sessionDays as number)) s.sessionDays = v.sessionDays as number;
+  if (typeof v.idleCutoff === "number") s.idleCutoff = v.idleCutoff;
+  const { reason, at } = (v.revoked ?? {}) as { reason?: RevokeReason; at?: unknown };
+  if (reason && REASONS.includes(reason) && typeof at === "number") s.revoked = { reason, at };
   if (isTimezone(v.timezone)) s.timezone = v.timezone;
   return s;
 }
 
 export const loadSettings = async (): Promise<ContextSettings> => parse(await redis(["GET", KEY]));
-export const saveSettings = (s: ContextSettings): Promise<unknown> => redis(["SET", KEY, JSON.stringify(s)]);
+
+/**
+ * Change the settings as they are now. If someone else changes them at the same time, start over
+ * from theirs: writing back what was read before would undo a sign-out of all readers.
+ */
+export async function updateSettings(change: (s: ContextSettings) => ContextSettings): Promise<ContextSettings> {
+  for (let tries = 0; tries < 5; tries++) {
+    const raw = (await redis(["GET", KEY])) as string | null;
+    const next = change(parse(raw));
+    if (await replace(KEY, raw, JSON.stringify(next))) return next;
+  }
+  throw new Error("settings kept changing");
+}
 
 export const recordAccess = (at: number): Promise<unknown> => redis(["SET", LAST_ACCESS_KEY, at]);
 export async function lastAccess(): Promise<number | null> {

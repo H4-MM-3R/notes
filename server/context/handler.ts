@@ -1,10 +1,12 @@
 // GET /context, POST /context/login, POST /context/logout. Order matters: is it on, is the
 // reader signed in, and only then are filters read and notes fetched.
+import { RedisError } from "../redis.js";
+import { logEvent } from "./log.js";
 import { BadFilter, buildContext, readFilters, readFormat, todayIn, type Format } from "./select.js";
 import {
   CONTENT_SECURITY_POLICY, loginPage, messagePage, testJson, testMarkdown, testPage, toJson, toMarkdown, toPage,
 } from "./render.js";
-import { allowAttempt, cookie, endSession, forgetAttempts, hasSession, isLocal, startSession } from "./session.js";
+import { allowAttempt, cookie, endSession, findSession, forgetAttempts, isLocal, renewSession, startSession } from "./session.js";
 import { loadSettings, recordAccess, verifyPassword, type ContextSettings } from "./settings.js";
 
 const TYPES: Record<Format, string> = {
@@ -80,10 +82,17 @@ async function read(url: URL, settings: ContextSettings): Promise<Response> {
   return respond({ html: toPage, markdown: toMarkdown, json: toJson }[format](context), format);
 }
 
+/** Someone reading, as opposed to a check for being there or a browser loading ahead. */
+const isVisit = (request: Request): boolean =>
+  request.method === "GET" && !["sec-purpose", "purpose", "x-moz"].some((k) => /prefetch|preview/i.test(request.headers.get(k) ?? ""));
+
 async function route(request: Request, url: URL, action: string): Promise<Response> {
   const format = action ? "html" : readFormat(url.searchParams);
   const settings = await loadSettings();
-  if (!settings.enabled) return message("Context access is turned off.", format, 403);
+  if (!settings.enabled) {
+    logEvent("info", "context.access.disabled", request);
+    return message("Context access is turned off.", format, 403);
+  }
 
   const reading = request.method === "GET" || request.method === "HEAD";
   if (request.method === "POST" && action === "login") return login(request, settings);
@@ -93,13 +102,18 @@ async function route(request: Request, url: URL, action: string): Promise<Respon
   }
   if (action === "login") return respond(loginPage("/context"), "html");
 
-  if (!(await hasSession(request, settings))) {
+  const session = await findSession(request, settings);
+  if (!session) {
     return format === "html"
       ? respond(loginPage(safeNext(`/context${url.search}`)), "html", 401)
       : message("Authentication required.", format, 401);
   }
   const response = await read(url, settings);
-  if (response.ok) await recordAccess(Date.now()).catch(() => {}); // only for display
+  if (response.ok) {
+    await recordAccess(Date.now()).catch(() => {}); // only for display
+    const renewed = isVisit(request) ? await renewSession(request, session, settings) : null;
+    if (renewed) response.headers.set("Set-Cookie", renewed);
+  }
   return response;
 }
 
@@ -114,8 +128,10 @@ export async function handleContext(request: Request): Promise<Response> {
   try {
     response = await route(request, url, action);
   } catch (err) {
+    // Not a verdict on the session: the cookie stays, and works again when Redis does.
+    if (err instanceof RedisError) logEvent("error", "context.session.redis_unavailable", request, { error: err.message });
     // The kind of error only: messages could quote what was being processed.
-    console.error("context request failed:", err instanceof Error ? err.name : "unknown");
+    else logEvent("error", "context.request.failed", request, { error: err instanceof Error ? err.name : "unknown" });
     response = message("Context temporarily unavailable.", readFormat(url.searchParams), 503);
   }
   const h = response.headers;

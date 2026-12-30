@@ -1,6 +1,7 @@
 import context from "../api/context";
 import contextSettings from "../api/context-settings";
 import api from "../api/notes";
+import { REPLACE } from "../server/redis";
 import type { Entry } from "../src/storage";
 
 export const TOKEN = "test-token";
@@ -12,6 +13,8 @@ class FakeRedis {
   private hashes = new Map<string, Map<string, string>>();
   readonly commands: string[][] = [];
   failing: RegExp | null = null;
+  /** Called before each command, to do something in the middle of a request. */
+  before: ((command: string[]) => void) | null = null;
 
   hash(key: string): Map<string, string> {
     let h = this.hashes.get(key);
@@ -19,12 +22,18 @@ class FakeRedis {
     return h;
   }
   keys = (): string[] => [...this.strings.keys()];
+  /** Seconds left, null for a key without an end or that doesn't exist. */
+  ttl(key: string): number | null {
+    const e = this.get(key) === null ? undefined : this.strings.get(key);
+    return e && e.expires !== Infinity ? (e.expires - Date.now()) / 1000 : null;
+  }
   get(key: string): string | null {
     const e = this.strings.get(key);
     return e && e.expires > Date.now() ? e.value : null;
   }
 
   run([cmd, key, ...args]: string[]): unknown {
+    this.before?.([cmd, key, ...args]);
     this.commands.push([cmd, key, ...args]);
     if (this.failing?.test(`${cmd} ${key}`)) throw new Error("down");
     const ttl = (seconds: string) => Date.now() + Number(seconds) * 1000;
@@ -40,6 +49,13 @@ class FakeRedis {
         const n = Number(this.get(key) ?? 0) + 1;
         this.strings.set(key, { value: String(n), expires: this.strings.get(key)?.expires ?? Infinity });
         return n;
+      }
+      case "EVAL": { // key is the script; this does what its Lua says
+        const [, target, before, after, seconds] = args;
+        if (key !== REPLACE) throw new Error("unexpected script");
+        if ((this.get(target) ?? "") !== before) return 0;
+        this.strings.set(target, { value: after, expires: seconds === "0" ? Infinity : ttl(seconds) });
+        return 1;
       }
       case "EXPIRE": this.strings.set(key, { value: this.get(key)!, expires: ttl(args[0]) }); return 1;
       default: throw new Error(`unexpected command ${cmd}`);

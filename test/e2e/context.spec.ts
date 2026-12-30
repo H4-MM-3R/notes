@@ -4,7 +4,7 @@ import { site } from "./site";
 
 const PASSWORD = "correct horse battery";
 
-test("from setting it up to reading, changing and revoking it", async ({ browser }) => {
+test("from setting it up to reading, changing and revoking it", async ({ browser }, info) => {
   const app = await site();
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date()); // the API uses the real clock
   app.set(today, { text: "# Plan\n\nBuild a **DNS** resolver. #project\n\nSECRET diary #private\n\n```js\nlet a = 1;\n```", updatedAt: 1 });
@@ -47,6 +47,21 @@ test("from setting it up to reading, changing and revoking it", async ({ browser
     await expect(reader.locator("body")).toContainText(/Asia\/(Kolkata|Calcutta)/);
     await expect(reader.locator("body")).toHaveCSS("max-width", "752px"); // the policy allows the stylesheet
     await expect(reader.locator("script, img, iframe, link")).toHaveCount(0);
+
+    // The timeout can be changed, and the reader's cookie follows with the next visit.
+    const timeout = dialog.getByLabel("Session inactivity timeout");
+    await expect(timeout).toHaveValue("30");
+    await expect(timeout.locator("option")).toHaveText(["1 day", "7 days", "30 days", "90 days"]);
+    await expect(dialog).toContainText("Each successful visit renews the session.");
+    const daysLeft = async () => ((await reader.context().cookies(`${app.url}/context`))[0].expires - Date.now() / 1000) / 86_400;
+    expect(await daysLeft()).toBeCloseTo(30, 1);
+    await timeout.selectOption("90");
+    await expect(dialog.getByRole("status")).toHaveText("Saved.");
+    await reader.reload();
+    expect(await daysLeft()).toBeCloseTo(90, 1);
+    await timeout.selectOption("30");
+    await expect(dialog.getByRole("status")).toHaveText("Saved.");
+    await owner.screenshot({ path: info.outputPath("settings.png") });
 
     // The reader's cookie opens nothing else.
     for (const path of ["/api/notes", "/api/context-settings"]) expect((await reader.request.get(app.url + path)).status()).toBe(401);

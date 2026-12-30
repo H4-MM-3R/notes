@@ -17,23 +17,45 @@ export interface StoredEntry {
 function redisConfig() {
   const url = process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.KV_REST_API_TOKEN ?? process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (!url || !token) throw new Error("Redis is not configured");
+  if (!url || !token) throw new RedisError("Redis is not configured");
   return { url, token };
+}
+
+/** Redis can't be reached or didn't do it. That says nothing about what is stored there. */
+export class RedisError extends Error {
+  name = "RedisError";
 }
 
 export async function redis(command: (string | number)[]): Promise<unknown> {
   const { url, token } = redisConfig();
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
-    body: JSON.stringify(command),
-  });
+  let data: { result: unknown; error?: string };
   // Upstash repeats the command, note text included, in its error message: keep it out of logs.
-  if (!res.ok) throw new Error(`Redis error ${res.status} on ${command[0]}`);
-  const data = (await res.json()) as { result: unknown; error?: string };
-  if (data.error) throw new Error(`Redis rejected ${command[0]}`);
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(command),
+    });
+    if (!res.ok) throw new RedisError(`Redis error ${res.status} on ${command[0]}`);
+    data = (await res.json()) as typeof data;
+  } catch (err) {
+    throw err instanceof RedisError ? err : new RedisError(`Redis unreachable on ${command[0]}`);
+  }
+  if (data.error) throw new RedisError(`Redis rejected ${command[0]}`);
   return data.result;
 }
+
+/** ARGV: the value it has to have ("" for none), the new one, and seconds to live or 0. */
+export const REPLACE = `if (redis.call('GET', KEYS[1]) or '') ~= ARGV[1] then return 0 end
+if ARGV[3] == '0' then redis.call('SET', KEYS[1], ARGV[2]) else redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3]) end
+return 1`;
+
+/**
+ * Write a value only if it is still the one that was read, in one step. False if it was changed
+ * or deleted in the meantime: then nothing happens, so what was deleted stays deleted.
+ */
+export const replace = async (key: string, before: string | null, after: string, seconds = 0): Promise<boolean> =>
+  (await redis(["EVAL", REPLACE, 1, key, before ?? "", after, seconds])) === 1;
 
 export function parseEntry(raw: unknown): StoredEntry | null {
   try {

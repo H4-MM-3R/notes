@@ -60,6 +60,34 @@ A note with a table, a numbered task list, an image, or a footnote opens as plai
 
 `Sign out all readers`, a new password, and turning off access all end every session immediately. A reader cannot change notes or settings.
 
+### How long a reader stays signed in
+
+Each successful visit renews the session. It ends after the `Session inactivity timeout` (30 days unless you change it) without a visit, so an assistant that visits daily stays signed in.
+
+- Visits renew the session at most once an hour, so it can end up to one hour early. Failed requests, `HEAD` requests, and pages that a browser loads ahead do not renew it.
+- A longer timeout applies from the next visit. A shorter one applies immediately, counted from the last renewal. Neither brings back a session that has ended.
+- The app cannot help if the assistant's browser loses its cookies, for example because its profile was reset or replaced. Then you must sign in again. Do not work around this with a password in the prompt or a link.
+
+### Why a reader had to sign in again
+
+The server writes one line of JSON for each event. In Vercel, open `Logs` and search for `context.`. Vercel keeps logs for one hour on the Hobby plan and one day on Pro, so look soon, or use a log drain.
+
+| Event | Meaning |
+|---|---|
+| `context.session.created`, `renewed`, `signed_out` | Normal. `session` is the same for all events of one session, and is not secret |
+| `context.session.cookie_missing` | The browser sent no cookie: it never signed in, or it lost its cookies or they expired there. Visits by strangers also show this |
+| `context.session.cookie_invalid` | The cookie did not have the form of a session |
+| `context.session.not_found` | The cookie arrived, but Redis has no such session: expired, signed out, or removed from the database |
+| `context.session.expired` | The session was not used for the time you set |
+| `context.session.version_mismatch` | All readers were signed out. `lastRevocation` is the most recent reason |
+| `context.session.revoked`, `timeout_changed` | You changed this in the settings. `revoked` has the reason |
+| `context.session.record_invalid` | Redis has the session, but it cannot be read |
+| `context.session.renewal_failed` | Redis did not store the renewal. The next visit tries again |
+| `context.session.renewal_skipped` | The session was renewed or ended by another request at the same time |
+| `context.session.redis_unavailable` | Redis could not be reached. The session is not affected, and the reader gets a 503 |
+| `context.access.disabled` | A visit while access was off |
+| `context.request.failed`, `context.settings.failed` | Another error |
+
 ### What is left out
 
 - Text tagged `#private`, with everything nested in it.
