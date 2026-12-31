@@ -1,0 +1,11 @@
+.speech-line { inset: calc(var(--toolbar) + 8px) auto auto 50%; translate: -50% 0; width: max-content; max-width: min(560px, calc(100vw - 24px)); margin: 0; padding: 6px 6px 6px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); font-size: 13px; }
+.speech-line:popover-open { display: flex; align-items: center; gap: 10px; }
+.speech-text { min-width: 0; max-height: 4.5em; overflow: hidden; }
+.speech-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.speech-line.listening .speech-dot { background: var(--error); animation: speech-pulse 1.4s ease-in-out infinite; }
+#dictate-btn[aria-pressed="true"] { color: var(--error); }
+
+@keyframes speech-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  .speech-line.listening .speech-dot { animation: none; }
+}

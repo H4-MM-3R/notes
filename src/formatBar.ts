@@ -13,11 +13,12 @@ const BUTTONS: [EditorCommand, string, string][] = [
   ["link", "🔗", "Link"],
 ];
 
-export function showFormatBar(): void {
+export function showFormatBar(dictate: () => void): void {
   if (!matchMedia("(hover: none)").matches) return;
   const bar = h("div", { className: "format-bar", hidden: true, attrs: { role: "toolbar", "aria-label": "Formatting" } },
     ...BUTTONS.map(([command, text, label]) =>
-      h("button", { type: "button", onclick: () => runEditorCommand(command), attrs: { "aria-label": label } }, text)));
+      h("button", { type: "button", onclick: () => runEditorCommand(command), attrs: { "aria-label": label } }, text)),
+    h("button", { type: "button", onclick: dictate, attrs: { "aria-label": "Dictate" } }, "🎤"));
   bar.addEventListener("pointerdown", (e) => e.preventDefault()); // the text keeps the focus and its selection
   document.body.append(bar);
 

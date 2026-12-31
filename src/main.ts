@@ -16,6 +16,7 @@ import { copyWithFeedback, type SaveStatus } from "./noteView";
 import { SearchDialog } from "./results";
 import { Scratchpad } from "./scratchpad/panel";
 import { inRange } from "./search";
+import { Dictation } from "./speech/dictation";
 import { SCRATCHPAD } from "./storage";
 import { getToken, push, setToken, sync, type SyncResult, type SyncState } from "./sync";
 import { connectTasks } from "./tasks";
@@ -110,6 +111,9 @@ function notify(text: string, action?: { label: string; run: () => void }, isPro
   clearTimeout(noticeTimer);
   if (!isProblem) noticeTimer = window.setTimeout(() => notice.hidePopover(), 8000);
 }
+
+const dictateBtn = $<HTMLButtonElement>("dictate-btn");
+const dictation = new Dictation(dictateBtn, { writeToday: openToday, notify });
 
 type ViewName = "timeline" | "topics" | "todos";
 const sectionView = { topics: topicsView, todos: todosView };
@@ -240,6 +244,7 @@ const keymap = new Keymap(appCommands({
   writeToday: openToday,
   openSearch,
   toggleScratchpad,
+  toggleDictation: () => dictation.toggle(),
   openKeymaps: () => keymapDialog.show(),
   copyRecent() {
     const { markdown, count } = recentNotes();
@@ -264,7 +269,7 @@ showHints(keymap);
 window.addEventListener("storage", (e) => {
   if (e.key === KEYMAP_KEY || e.key === null) keymap.load(); // changed in another tab
 });
-showFormatBar();
+showFormatBar(() => dictation.toggle());
 
 const menu = $("menu");
 const fromMenu = (id: string, run: () => void) =>
@@ -278,6 +283,7 @@ fromMenu("context-btn", () => contextDialog.show());
 fromMenu("keymaps-btn", () => keymapDialog.show());
 $("search-btn").addEventListener("click", openSearch);
 scratchpadBtn.addEventListener("click", toggleScratchpad);
+dictateBtn.addEventListener("click", () => dictation.toggle());
 copyAgentBtn.addEventListener("click", () => {
   const { markdown, count } = recentNotes();
   void copyWithFeedback(copyAgentBtn, markdown, `Copied ${count}d`);

@@ -23,6 +23,7 @@ export interface App {
   writeToday(): void;
   openSearch(): void;
   toggleScratchpad(): void;
+  toggleDictation(): void;
   openKeymaps(): void;
   copyRecent(): void;
   openExport(): void;
@@ -134,6 +135,8 @@ export function appCommands(app: App): Command[] {
     operation("remove", "Delete the item or block"),
 
     { id: "search.open", label: "Search", category: "Search", scope: "global", binding: "Mod+K", run: app.openSearch },
+
+    { id: "speech.toggle", label: "Start or stop dictation", description: "Types what you say at the cursor", category: "Editor operations", scope: "global", binding: "Alt+M", run: app.toggleDictation },
 
     { id: "calendar.open", label: "Calendar", category: "Calendar", scope: "global", binding: "Alt+C", run: () => calendar.open() },
     { id: "calendar.previousMonth", label: "Previous month", category: "Calendar", scope: "calendar", binding: null, repeats: true, run: () => calendar.step(-1) },

@@ -12,6 +12,7 @@ Notes is a web notepad. It keeps one markdown note for each day and shows them a
 - **Topics.** Write a `#tag` in a line to give that line a topic. Write a `#tag` on a line of its own to give the topic to everything below it, until the next such line, a line of `---`, or the end of the day. Headings do not end it. The Topics view shows all topics on one page, one after the other. Select a name in the list at the side to go to that topic. On a phone, select the name at the bottom of the screen. Text below a heading is shown under that heading. Select a date or `↗` to open the note.
 - **Todos.** Write `- [ ] something` in a note to make a task, and select its box when it is done. The Todos view shows the open tasks of all days, however old, as one list for each tag. Tasks below a heading are shown under that heading. Tasks without a tag come first, and completed ones are at the end. Select a name in the list at the side to go to it. Select `+` beside a name to add a task with that tag to today's note, or `Add task` for all others. Tasks also show in the timeline, topics and search, and you can check them there. They stay in the note where you wrote them, and can have tags like all other text.
 - **Scratchpad.** Press Ctrl/Cmd+Shift+. or select the sheet icon to open a place for text that has no day yet. It stays until you change it. Select text and `Move to daily note` to put it in a day, or copy it there and keep the original. `Clear scratchpad` can be undone. The scratchpad does not appear in the timeline, topics, search, or exports.
+- **Dictation.** Press Alt+M or select the microphone to write by speaking. The text goes in at the cursor, sentence by sentence, and the words that can still change show at the top. It understands English. Speech recognition runs in the browser with [tinyasr](https://github.com/dkaraush/tinyasr): your voice never leaves the device. The first time, the browser downloads the speech model (35 MB) from GitHub and keeps it.
 - **Search.** Press Ctrl/Cmd+K. Every word must be in the same paragraph or list item. Use `"quotes"` for a phrase and `#tag` for a tag.
 - **Calendar.** Select a date to go to that day. A dot shows a day that has a note.
 - **Copy to agent.** In the `⋯` menu. Copies the notes of the last 30 days, newest first. Paste the text into Claude or into another AI assistant.
@@ -30,6 +31,7 @@ Press Ctrl/Cmd+/ or select `Keyboard shortcuts` in the `⋯` menu to see all act
 | Alt+T, Alt+C | Go to today, open the calendar |
 | Ctrl/Cmd+K | Search |
 | Ctrl/Cmd+Shift+. | Scratchpad |
+| Alt+M | Start or stop dictation |
 | Alt+Down, Alt+Up, Alt+J | Next, previous, or any section in Topics and Todos |
 | Ctrl/Cmd+Shift+Enter | Add a task |
 | Ctrl/Cmd+B, I, U, E, Shift+S | Bold, italic, underline, code, strikethrough |
